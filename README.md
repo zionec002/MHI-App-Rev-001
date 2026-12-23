@@ -12,6 +12,7 @@ It is a prototype. Use made-up customers only until the program says otherwise.
 | `docs/app.js` | The audit: every step, the scope and pricing, reports and exports |
 | `docs/data.js` | Measures, prices, walk-away and health and safety lists |
 | `docs/trm.js` | Savings calculations |
+| `docs/editor.js` | The app editor: questions, sections, steps, charts, tabs, pictures, looks and layouts |
 | `docs/host.js` | Everything that depends on where the app runs: saving files, settings, the program file, updates |
 | `docs/sw.js` | Keeps the app on the iPad so it opens with no signal. Written by `npm run stamp`. |
 | `docs/config.json` | The program settings every iPad gets. Empty means the built-in prices. |
@@ -60,16 +61,17 @@ Never add the program file, a backup, an audit package or a workbook here. `.git
 
 ## Settings
 
-There is no sign-in, so the app cannot know who is using it. That leads to two rules:
+There is no sign-in, so the app cannot know who is using it. That leads to these rules:
 
 - Changes made under **Program settings** in the app stay on that one iPad.
-- The official settings are `docs/config.json`. Only someone who can change this repository can change them. To update them, save the settings file from the app, put it here as `docs/config.json`, and commit. iPads pick it up the next time they have signal, and no new stamp is needed.
+- Changes published in the **App editor** stay on that one iPad too.
+- The official settings are `docs/config.json`: prices, and the layout with its pictures. Only someone who can change this repository can change them. To update them, save the settings file from the app, put it here as `docs/config.json`, and commit. iPads pick it up the next time they have signal, and no new stamp is needed.
 
 An audit keeps the prices it was locked with, whatever changes later.
 
 ## Hosting
 
-Any host that serves `docs/` over https works, at the top of an address or in a subfolder. On GitHub Pages: **Settings, Pages, Deploy from a branch, field-audit-app, /docs**. A free account can turn Pages on only once the repository is public. Pages is off until the owner switches it on. Anyone with the address can open a page hosted there, even when the repository is private, so check what is in `docs/` first. The app asks search engines not to list it, which is a request and not a lock.
+Any host that serves `docs/` over https works, at the top of an address or in a subfolder. On GitHub Pages: **Settings, Pages, Deploy from a branch, field-audit-app, /docs**. A free account can turn Pages on only while the repository is public. Anyone with the address can open a page hosted there, even when the repository is private, so check what is in `docs/` first. The app asks search engines not to list it, which is a request and not a lock.
 
 For a real sign-in in front of the app, host the same `docs/` folder behind a service that checks who is opening it, such as Cloudflare Access.
 

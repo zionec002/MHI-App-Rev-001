@@ -365,6 +365,158 @@ const fields=()=>STEPS.flatMap(s=>s.secs.flatMap(x=>(x.f||[]).map(f=>({...f,step
 const FIELDS=fields();
 const skipped=(j,sid)=>{if(sid==='install')return outcome(j)!=='go'||phaseOf(j)!=='final';return outcome(j)!=='go'&&!['job','arrive','walk','costs','review'].includes(sid)};
 
+/* ================= layout: what the program owner changed in the App editor ================= */
+// The built-in steps stay untouched in BSTEPS. A saved layout is checked piece by piece, then STEPS, SID and FIELDS are rebuilt from it.
+// Answers are stored by question id, so hiding, moving or renaming a question never touches an audit.
+const slug=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const BSTEPS=STEPS.map(s=>({...s,secs:s.secs.map(x=>({...x,k:s.id+'.'+slug(x.h)}))}));
+const BSTEP=id=>BSTEPS.find(s=>s.id===id);
+const BSEC=new Map(BSTEPS.flatMap(s=>s.secs.map(x=>[x.k,{...x,step:s.id}])));
+const BFLD=new Map(BSTEPS.flatMap(s=>s.secs.flatMap(x=>(x.f||[]).map(f=>[f.id,{f,step:s.id,sec:x.k,show:x.show}]))));
+const HEADS=['job','arrive','walk'],TAILS=['scope','install','costs','review'],MIDS=BSTEPS.map(s=>s.id).filter(x=>!HEADS.includes(x)&&!TAILS.includes(x));
+// questions nothing else reads: safe to hide
+const HIDEOK=new Set(['email','bpi','ally2phone','ally2email','jobnote','leakproc','walkref','skirt','whyear','attin','attnote','cazvis','tout','finalnote','ppnote','att_t','cstreq','alldv','caz_wc','ach','red','ventavg']);
+const NOREQ=new Set(['walk','walkother','walkunsafe','ally2role','ventset','ventmode','cfm_mid','cfm_post']);
+const layHide=id=>{const b=BFLD.get(id);if(!b||HIDEOK.has(id))return'';return b.f.req?'The program needs this answer, so it always shows.':'Prices, savings or exports read this answer, so it always shows.'};
+const layReq=id=>{const b=BFLD.get(id);if(!b)return'';if(b.f.t==='calc')return'The app works this one out by itself.';if(b.f.req)return typeof b.f.req==='function'?'Already required whenever it applies.':'Always required by the program.';return NOREQ.has(id)?'This one has to stay optional, because leaving it blank means something.':''};
+const secLock=k=>{const b=BSEC.get(k);if(!b)return'';if(b.custom)return'This part does calculations or signatures, so it always shows.';return(b.f||[]).some(f=>layHide(f.id))?'It holds questions that always have to show.':''};
+// why a built-in question can't sit in a place; '' when it can
+function noPlace(id,st,sk){const b=BFLD.get(id);if(!b||sk===b.sec)return'';if(BSEC.get(sk)?.show)return'That section only shows some of the time, so a question moved there could be missed.';if(st===b.step)return'';
+ if(!MIDS.includes(b.step))return`This question stays on ${BSTEP(b.step).t}, because the app needs it at that point of the visit.`;
+ return MIDS.includes(st)||XID.test(st)?'':'Only questions you added yourself can go on that step.'}
+const XID=/^x_[a-z0-9]{3,20}$/,BID=/^b_[a-z0-9]{3,20}$/,IMID=/^m_[a-z0-9]{3,20}$/,HEXC=/^#[0-9a-f]{6}$/i;
+const OWNT={txt:'Short text',ta:'Long text',num:'Number',date:'Date',seg:'Choice buttons',sel:'Pick from a list',multi:'Tick all that apply',photo:'Photos'};
+const CHT={num:'Big number',bar:'Bars',col:'Columns by month',donut:'Donut'},CHM={n:'Number of audits',cost:'Cost',kwh:'kWh saved per year',thm:'Therms saved per year'};
+const HOMEP={start:'Home',now:'Pick up where you left off',audits:'Your audits',reports:'Reports',store:'Backup and storage',about:'About this app'};
+const HOMEHIDE=['now','reports'];
+const FONTS={std:['App standard',''],sys:['iPad standard','system-ui,-apple-system,sans-serif'],round:['Rounded','ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'],avenir:['Avenir','"Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif'],gill:['Gill Sans','"Gill Sans","Gill Sans MT",Calibri,sans-serif'],verdana:['Verdana','Verdana,Geneva,sans-serif'],serif:['Georgia','Georgia,"Times New Roman",serif'],slab:['Rockwell','Rockwell,"Roboto Slab",Georgia,serif'],cond:['Narrow','"Avenir Next Condensed","Arial Narrow",system-ui,sans-serif']};
+const tx=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').slice(0,n):'';
+const listOf=(a,n)=>Array.isArray(a)?a.slice(0,n).filter(isObj):[];
+const SZ=v=>['n','l','w'].includes(v)?v:'';
+function cleanOwn(x){if(!OWNT[x.t])return null;const o={f:x.f,own:1,t:x.t,l:tx(x.l,160).trim()||'New question'};if(tx(x.h,240))o.h=tx(x.h,240);
+ if(['seg','sel','multi'].includes(x.t)){o.o=[...new Set((Array.isArray(x.o)?x.o:[]).map(v=>tx(v,80).replace(/\n/g,' ').trim()).filter(Boolean))].slice(0,40);if(!o.o.length)o.o=['Yes','No']}
+ if(x.t==='num'){if(tx(x.u,14))o.u=tx(x.u,14);['min','max'].forEach(k=>{if(typeof x[k]==='number'&&isFinite(x[k]))o[k]=x[k]})}
+ if(x.t==='photo')o.ph=Math.min(12,Math.max(1,Math.round(num(x.ph))||1));if(x.req)o.req=1;if(x.hide)o.hide=1;if(SZ(x.w))o.w=x.w;return o}
+function cleanBlock(x,used){if(!BID.test(x.id)||used.has(x.id))return null;const o={b:x.b,id:x.id},p=(k,n)=>{const t=tx(x[k],n);if(t)o[k]=t},pick=(k,L)=>{if(L.includes(x[k]))o[k]=x[k]};if(SZ(x.w))o.w=x.w;if(x.hide)o.hide=1;
+ if(x.b==='text'){p('h',160);p('x',4000);pick('a',['c']);pick('z',['s','l','xl'])}
+ else if(x.b==='note'){p('x',1500);pick('kd',['info','warn','ok'])}
+ else if(x.b==='img'){if(IMID.test(x.m))o.m=x.m;p('alt',200);p('cap',300)}
+ else if(x.b==='btn'){p('x',80);pick('act',['link','tel','mail','go','new','msg','track','backup']);pick('st',['a','g']);p('to',500);o.act=o.act||'msg';if(o.act==='link'&&!/^https:\/\/[^\s"'<>]+$/i.test(o.to||''))delete o.to;if(o.act==='tel'&&!/^[+\d][\d\s().-]{2,24}$/.test(o.to||''))delete o.to;if(o.act==='mail'&&!/^[^@\s"'<>?&]+@[^@\s"'<>?&]+\.[a-z]{2,}$/i.test(o.to||''))delete o.to}
+ else if(x.b==='div');
+ else if(x.b==='flow'){p('h',160);p('x',1500);pick('z',['v'])}
+ else if(x.b==='chart'){p('h',160);o.ty=CHT[x.ty]?x.ty:'num';o.m=CHM[x.m]?x.m:'n';o.g=typeof x.g==='string'&&/^[a-z][\w]{0,40}$/i.test(x.g)?x.g:'stage';if(GROUPS.some(g=>g[0]===x.fx))o.fx=x.fx}
+ else return null;used.add(x.id);return o}
+// any saved layout, however old or odd, comes out complete: every built-in part is there once, in a place it can work
+function layNorm(L){L=isObj(L)?L:{};const used=new Set(),steps=[];
+ const items=(list,st,sk,cust)=>{const o=[];listOf(list,100).forEach(x=>{if(x.c){if(cust&&!o.some(y=>y.c))o.push({c:1});return}if(x.b){const b=cleanBlock(x,used);if(b)o.push(b);return}
+   if(typeof x.f!=='string'||used.has(x.f))return;if(x.own){if(!XID.test(x.f))return;const f=cleanOwn(x);if(f){used.add(x.f);o.push(f)}return}
+   if(!BFLD.has(x.f)||noPlace(x.f,st,sk))return;used.add(x.f);const r={f:x.f};if(tx(x.l,160).trim())r.l=tx(x.l,160).trim();if(typeof x.h==='string')r.h=tx(x.h,240);if(SZ(x.w))r.w=x.w;if(x.hide&&!layHide(x.f))r.hide=1;if(x.req&&!layReq(x.f))r.req=1;o.push(r)});
+  if(cust&&!o.some(y=>y.c))o.unshift({c:1});return o};
+ const got=new Map();listOf(L.steps,40).forEach(s=>{if(typeof s.id==='string'&&!got.has(s.id)&&(BSTEP(s.id)||(s.own&&XID.test(s.id))))got.set(s.id,s)});
+ const mid=[...got.keys()].filter(x=>!HEADS.includes(x)&&!TAILS.includes(x)).slice(0,20);MIDS.forEach((m,i)=>{if(!mid.includes(m))mid.splice(i?mid.indexOf(MIDS[i-1])+1:0,0,m)});
+ [...HEADS,...mid,...TAILS].forEach(id=>{const s=got.get(id)||{},B=BSTEP(id),o={id,secs:[]},ks=new Set();if(!B){if(used.has(id))return;used.add(id);o.own=1}
+  if(tx(s.t,60).trim())o.t=tx(s.t,60).trim();else if(!B)o.t='New step';if(tx(s.w,100).trim())o.w=tx(s.w,100).trim();
+  listOf(s.secs,40).forEach(x=>{const b=B&&BSEC.get(x.k);if(b?(b.step!==id||ks.has(x.k)):!(x.own&&XID.test(x.k)&&!used.has(x.k)))return;ks.add(x.k);if(!b)used.add(x.k);
+   const r={k:x.k};if(!b)r.own=1;if(tx(x.h,120).trim())r.h=tx(x.h,120).trim();else if(!b)r.h='New section';if(typeof x.n==='string')r.n=tx(x.n,600);if(x.hide&&!secLock(x.k))r.hide=1;r.items=items(x.items,id,x.k,b?.custom);o.secs.push(r)});
+  if(B)B.secs.forEach((b,i)=>{if(ks.has(b.k))return;ks.add(b.k);o.secs.splice(i?o.secs.findIndex(x=>x.k===B.secs[i-1].k)+1:0,0,{k:b.k,items:items([],id,b.k,b.custom)})});
+  steps.push(o)});
+ const secAt=new Map(steps.flatMap(s=>s.secs.map(x=>[x.k,x])));
+ BSTEPS.forEach(s=>s.secs.forEach(b=>(b.f||[]).forEach((f,i)=>{if(used.has(f.id))return;used.add(f.id);const L_=secAt.get(b.k).items,p=i?L_.findIndex(y=>y.f===b.f[i-1].id):-1;p<0?L_.unshift({f:f.id}):L_.splice(p+1,0,{f:f.id})})));
+ const home=[],hk=Object.keys(HOMEP);listOf(L.home,60).forEach(x=>{if(x.b){const b=cleanBlock(x,used);if(b)home.push(b);return}if(!HOMEP[x.k]||home.some(y=>y.k===x.k))return;const r={k:x.k};if(tx(x.h,80).trim())r.h=tx(x.h,80).trim();if(tx(x.x,40).trim())r.x=tx(x.x,40).trim();if(x.hide&&HOMEHIDE.includes(x.k))r.hide=1;home.push(r)});
+ hk.forEach((k,i)=>{if(!home.some(y=>y.k===k))home.splice(i?home.findIndex(y=>y.k===hk[i-1])+1:0,0,{k})});
+ const pages=[];listOf(L.pages,8).forEach(p=>{if(!XID.test(p.id)||used.has(p.id))return;used.add(p.id);pages.push({id:p.id,t:tx(p.t,40).trim()||'New tab',items:listOf(p.items,60).map(x=>x.b?cleanBlock(x,used):null).filter(Boolean)})});
+ const T=isObj(L.theme)?L.theme:{},theme={};['c1','c2','c3'].forEach(k=>{if(HEXC.test(T[k]||''))theme[k]=T[k].toLowerCase()});['ff','fh'].forEach(k=>{if(FONTS[T[k]]&&T[k]!=='std')theme[k]=T[k]});if(['l','xl'].includes(T.fz))theme.fz=T.fz;if(['s','r'].includes(T.rd))theme.rd=T.rd;if(['c','r'].includes(T.sp))theme.sp=T.sp;if(['light','dark'].includes(T.md))theme.md=T.md;
+ const G=isObj(L.brand)?L.brand:{},br={};['org','prog','impl','title','tag'].forEach(k=>{if(typeof G[k]==='string')br[k]=tx(G[k],100).trim()});['logo','mark','implLogo'].forEach(k=>{if(G[k]==='-'||IMID.test(G[k]||''))br[k]=G[k]});
+ const gone={};if(isObj(L.gone))Object.keys(L.gone).slice(0,300).forEach(k=>{const g=L.gone[k];if(XID.test(k)&&!used.has(k)&&isObj(g)&&OWNT[g.t])gone[k]={l:tx(g.l,160)||'Removed question',t:g.t}});
+ return{v:1,n:Math.max(0,Math.round(num(L.n))||0),at:tx(L.at,40),steps,home,pages,theme,brand:br,gone,hist:listOf(L.hist,12).map(h=>({n:Math.round(num(h.n))||0,at:tx(h.at,40),note:tx(h.note,200)})).filter(h=>h.n>0)}}
+let LAY=null,FHID=[];const FSTEP={},IMGS={};
+const ownField=it=>({id:it.f,own:1,l:it.l,t:it.t,...(it.h?{h:it.h}:{}),...(it.o?{o:it.o}:{}),...(it.u?{u:it.u}:{}),...(it.min!=null?{min:it.min}:{}),...(it.max!=null?{max:it.max}:{}),...(it.ph?{ph:it.ph}:{}),...(it.req?{req:1}:{}),sz:it.w||(it.t==='ta'||it.t==='multi'?'w':'')});
+function layField(it,sk){if(it.own)return ownField(it);const b=BFLD.get(it.f),a=b.f.show;return{...b.f,bl:b.f.l,bs:b.step,...(it.l?{l:it.l}:{}),...(it.h!=null?{h:it.h}:{}),sz:it.w||'',...(it.req?{req:1}:{}),show:sk!==b.sec&&b.show?(a?j=>b.show(j)&&a(j):b.show):a}}
+// L: a checked layout, or null for the app as it was built. ed: the editor also wants the hidden parts.
+function layUse(L,ed){LAY=L;FHID=[];let next=BSTEPS;
+ if(L){next=L.steps.map(s=>{const B=BSTEP(s.id);return{id:s.id,t:s.t||B?.t||'Step',where:s.w||B?.where||'',own:!B,secs:s.secs.map(x=>{const b=BSEC.get(x.k),items=[];
+   x.items.forEach(it=>{if(it.c)return items.push(it);if(it.b){if(!it.hide&&!x.hide||ed)items.push(it);return}const f=layField(it,x.k);if((it.hide||x.hide)&&!ed){FHID.push({...f,step:s.id});return}items.push({f:it.f,hide:it.hide,fd:f})});
+   return{k:x.k,h:x.h||b?.h||'',note:x.n!=null?x.n:b?.note,show:b?.show,custom:b?.custom,own:!b,hide:x.hide,items,f:items.filter(i=>i.fd).map(i=>i.fd)}}).filter(x=>ed||(x.items.length&&!x.hide))}});
+  Object.keys(L.gone).forEach(k=>FHID.push({id:k,own:1,gone:1,step:'',...L.gone[k]}))}
+ STEPS.splice(0,STEPS.length,...next);SID.splice(0,SID.length,...STEPS.map(s=>s.id));FIELDS.splice(0,FIELDS.length,...fields());
+ Object.keys(FSTEP).forEach(k=>delete FSTEP[k]);if(L)FIELDS.forEach(f=>{if(f.bs&&f.bs!==f.step)FSTEP[f.id]=f.step});
+ if((S.view==='audit'||S.view==='qci')&&!SID.includes(S.step))S.step='job';brandNow()}
+/* ---- look ---- */
+const lum=h=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.03928?x/12.92:((x+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return(x+.05)/(y+.05)};
+const inkOn=h=>HEXC.test(h||'')&&ratio(h,'#ffffff')<4.5&&ratio(h,'#1f2023')>ratio(h,'#ffffff')?'#1f2023':'#ffffff';
+function brandNow(){const T=LAY?.theme||{},G=LAY?.brand||{},im=(k,d)=>G[k]==='-'?'':G[k]?IMGS[G[k]]||'':d,b={...DEFBRAND(),...LS.get('brand2',{})};
+ brand={...b,...Object.fromEntries(['org','prog','impl'].filter(k=>G[k]).map(k=>[k,G[k]])),title:G.title||'',tag:G.tag,logo:im('logo',b.logo),mark:im('mark',b.mark),implLogo:im('implLogo',b.implLogo),c1:T.c1||b.c1,c2:T.c2||b.c2};applyBrand();
+ const r=document.documentElement,set=(k,v)=>v?r.style.setProperty(k,v):r.style.removeProperty(k);
+ set('--acc',T.c3);set('--mhi',T.c3);set('--ameren',T.c2);set('--onb',brand.c1!=='#2f7d2b'?inkOn(brand.c1):'');set('--ona',T.c3?inkOn(T.c3):'');set('--ff',T.ff&&FONTS[T.ff][1]);set('--fh',T.fh&&FONTS[T.fh][1]);
+ set('--fk',{l:'1.12',xl:'1.25'}[T.fz]);set('--rk',{s:'.25',r:'1.7'}[T.rd]);set('--sk',{c:'.65',r:'1.4'}[T.sp]);if(T.md)r.dataset.look=T.md;else delete r.dataset.look}
+/* ---- pictures, text, buttons, diagrams ---- */
+const layImgs=L=>{const o=new Set();if(!L)return o;['logo','mark','implLogo'].forEach(k=>{if(IMID.test(L.brand[k]||''))o.add(L.brand[k])});[...L.steps.flatMap(s=>s.secs.flatMap(x=>x.items)),...L.home,...L.pages.flatMap(p=>p.items)].forEach(b=>{if(b.b==='img'&&b.m)o.add(b.m)});return o};
+const okImg=d=>typeof d==='string'&&d.length<6e5&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(d);
+async function imgLoad(){let n=0;if(!idb&&layImgs(LAY).size)await idbOpen();for(const id of layImgs(LAY)){if(IMGS[id])continue;let d=await kvGet('l'+id);if(!okImg(d)&&dbh)try{const s=await dbh.doc('config/'+id).get();d=s.exists?s.data().d:'';if(okImg(d))kvPut('l'+id,d)}catch(e){}if(okImg(d)){IMGS[id]=d;n++}}if(n){brandNow();band();limFill()}}
+const limFill=()=>$$('img[data-lim]').forEach(i=>{const d=IMGS[i.dataset.lim];if(d&&i.src!==d){i.src=d;i.hidden=false}});
+const rich=t=>String(t||'').split(/\n\s*\n/).map(p=>{const o=[];let li=[];const end=()=>{if(li.length){o.push(`<ul>${li.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`);li=[]}};let ln=[];const fl=()=>{if(ln.length){o.push(`<p>${ln.map(esc).join('<br>')}</p>`);ln=[]}};
+ p.split('\n').forEach(x=>{const m=x.match(/^\s*[-•*]\s+(.+)$/);if(m){fl();li.push(m[1])}else if(x.trim()){end();ln.push(x)}});fl();end();return o.join('')}).join('');
+const BSZ={text:'w',note:'w',img:'l',btn:'n',div:'w',flow:'w'},CSZ={num:'n',bar:'l',col:'l',donut:'l'};
+const blkSize=b=>b.w||(b.b==='chart'?CSZ[b.ty]:BSZ[b.b])||'w';
+const fldCls=f=>f.sz?szCls(f.sz):f.w==='wide'||f.t==='multi'?'wide':'';
+const szCls=w=>w==='w'?'wide':w==='l'?'lg':'';
+function blkHTML(b){let h='';
+ if(b.b==='text')h=`<div class="lbt ${b.a?'ce':''} z${b.z||'m'}">${b.h?`<h3>${esc(b.h)}</h3>`:''}${rich(b.x)}</div>`;
+ else if(b.b==='note')h=`<div class="banner ${b.kd||'info'} lbn">${rich(b.x)}</div>`;
+ else if(b.b==='img')h=`<figure class="lbi">${b.m?`<img data-lim="${b.m}" alt="${esc(b.alt||'')}" hidden>`:'<div class="nopic">No picture chosen</div>'}${b.cap?`<figcaption>${esc(b.cap)}</figcaption>`:''}</figure>`;
+ else if(b.b==='btn'){const c=`lbb ${b.st||''}`,t=esc(b.x||'Button'),u=b.act==='link'?b.to:b.act==='tel'?'tel:'+String(b.to||'').replace(/[^\d+]/g,''):b.act==='mail'?'mailto:'+b.to:'';
+  h=['link','tel','mail'].includes(b.act)?b.to?`<a class="${c}" href="${esc(u)}" ${b.act==='link'?'target="_blank" rel="noopener noreferrer"':''}>${t}</a>`:`<button type="button" class="${c}" disabled>${t}</button>`:`<button type="button" class="${c}" ${b.act==='new'?'data-new':b.act==='backup'?'data-backup':`data-lact="${b.id}"`}>${t}</button>`}
+ else if(b.b==='div')h='<hr class="lbd">';
+ else if(b.b==='flow'){const L=String(b.x||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,12);h=`${b.h?`<h3>${esc(b.h)}</h3>`:''}<ol class="flow ${b.z||''}">${L.map((x,i)=>`<li><i>${i+1}</i><span>${esc(x)}</span></li>`).join('')}</ol>`}
+ else if(b.b==='chart')h=chartHTML(b);
+ return`<div class="lb b-${b.b} ${szCls(blkSize(b))}">${h}</div>`}
+const allBlocks=()=>LAY?[...LAY.home,...LAY.pages.flatMap(p=>p.items),...LAY.steps.flatMap(s=>s.secs.flatMap(x=>x.items))].filter(x=>x.b):[];
+function layAct(id){const b=allBlocks().find(x=>x.id===id);if(!b)return;
+ if(b.act==='msg'){const g=$('#dlg');g.innerHTML=`<div class="dlg ask"><h3>${esc(b.x||'')}</h3>${rich(b.to)||'<p>No message yet.</p>'}<div class="row"><button data-x>OK</button></div></div>`;g.showModal();return}
+ if(b.act==='track'){if(LAY.home.find(x=>x.k==='reports')?.hide)return toast('Reports is hidden on Home');HF.track=true;S={view:'home',id:null,step:'job'};render();$('.trk')?.scrollIntoView({block:'center'});return}
+ if(b.act==='go'){const [k,v]=String(b.to||'').split(':');if(k==='p'&&LAY.pages.some(p=>p.id===v)){posSave();S={view:'page',id:v,step:'job'};return render()}if(k==='h'){posSave();S={view:'home',id:null,step:'job'};return render()}
+  if(k==='s'&&SID.includes(v)){if(S.view==='audit'&&J())return nav(v,'jump');return toast('Open an audit first')}return toast('This button has nowhere to go yet')}}
+/* ---- charts, from the audits on this iPad ---- */
+const CHG=[['stage','Where it stands'],['month','Month started'],['ally','Ally'],['tier','Customer tier'],['city','City'],['service','Ameren service'],['era','HUD era'],['heat','Heating type'],['cool','Cooling'],['belly','Belly condition']];
+const chGroups=()=>[...CHG,...FIELDS.filter(f=>f.own&&['seg','sel','multi'].includes(f.t)).map(f=>[f.id,f.l])];
+let CHR=null;const chRows=()=>{if(!CHR){const real=jobs.some(j=>!j.sample),L=trackRows().filter(r=>!real||!r.j.sample);CHR={L,sample:!real&&L.length>0};setTimeout(()=>{CHR=null},0)}return CHR};
+const MON=d=>new Date(d).toLocaleDateString([],{month:'short',year:'2-digit'});
+function chData(b){const {L,sample}=chRows(),R=L.filter(r=>!b.fx||jobGroup(r.j)===b.fx),val=r=>b.m==='n'?1:b.m==='cost'?r.c:b.m==='kwh'?r.k:r.t,g=b.ty==='col'?'month':b.g,M=new Map(),fd=FIELDS.find(f=>f.id===g)||BFLD.get(g)?.f;
+ const keys=r=>{if(g==='stage')return[GROUPS.find(x=>x[0]===jobGroup(r.j))[1]];if(g==='month'){const d=new Date(r.j.created||0);return[r.j.created?d.getFullYear()+'-'+pad(d.getMonth()+1):'Not set']}const v=r.j.v[g];return Array.isArray(v)?v.length?v.map(String):['Not set']:[has(v)?String(v):'Not set']};
+ let tot=0;R.forEach(r=>{const x=val(r);if(!isFinite(x))return;tot+=x;keys(r).forEach(k=>M.set(k,(M.get(k)||0)+x))});let out;
+ if(g==='month'){const k=[...M.keys()].filter(x=>x!=='Not set').sort();out=[];if(k.length){let [y,m]=k[k.length-1].split('-').map(Number);const first=k[0];for(let i=0;i<12;i++){const q=y+'-'+pad(m);if(q<first&&i>=6)break;out.unshift([MON(new Date(y,m-1,15)),M.get(q)||0]);if(--m<1){m=12;y--}}}}
+ else{const ord=g==='stage'?GROUPS.map(x=>x[1]):fd?.o;out=[...M];const at=k=>{const i=ord?ord.indexOf(k):-1;return i<0?999:i};out.sort((p,q)=>ord&&g!=='ally'?at(p[0])-at(q[0])||q[1]-p[1]:q[1]-p[1]||(p[0]<q[0]?-1:1))}
+ return{rows:out.filter(x=>g==='month'||x[1]>0),tot,sample,n:R.length,ord:g==='stage'?GROUPS.map(x=>x[1]):fd?.o}}
+const chFmt=(b,v)=>b.m==='cost'?'$'+Math.round(v).toLocaleString():fx(v,b.m==='thm'&&v<100?1:0);
+const foldTo=(R,n)=>{if(R.length<=n)return R;const T=R.slice().sort((a,b)=>b[1]-a[1]);return[...T.slice(0,n-1),['Other',T.slice(n-1).reduce((s,x)=>s+x[1],0)]]};
+function chartHTML(b){const D_=chData(b),what=CHM[b.m],by=b.ty==='col'?'month started':(chGroups().find(g=>g[0]===b.g)||['','group'])[1].toLowerCase(),title=b.h||(b.ty==='num'?what:`${what} by ${by}`),scope=b.fx?GROUPS.find(g=>g[0]===b.fx)[1]:'All audits',tag=D_.sample?'<span class="chip">Sample data</span>':'';
+ const tip=(k,v)=>`tabindex="0" data-tipv="${esc(chFmt(b,v))}" data-tipk="${esc(k)}" aria-label="${esc(k)}: ${esc(chFmt(b,v))}"`;
+ if(b.ty==='num')return`<div class="ch tile"><h4>${esc(title)}</h4><b class="fig">${esc(chFmt(b,D_.tot))}</b><p class="muted">${esc(scope)}${b.m==='n'?'':` · ${D_.n} audit${D_.n===1?'':'s'}`} ${tag}</p></div>`;
+ let body='',R=D_.rows;if(!R.length)body='<p class="muted">Nothing to show yet. This fills in as audits are added on this iPad.</p>';
+ else if(b.ty==='bar'){R=foldTo(R,8);const mx=Math.max(...R.map(x=>x[1]),0)||1;body=`<div class="cbar">${R.map(([k,v])=>`<div class="cr" ${tip(k,v)}><span class="ck">${esc(k)}</span><span class="ct"><i style="width:${Math.max(1,v/mx*100).toFixed(1)}%"></i></span><b>${esc(chFmt(b,v))}</b></div>`).join('')}</div>`}
+ else if(b.ty==='col'){const mx=Math.max(...R.map(x=>x[1]),0)||1,hi=R.findIndex(x=>x[1]===mx);body=`<div class="ccol" style="--k:${R.length}">${R.map(([k,v],i)=>`<div class="cc" ${tip(k,v)}><span class="cv">${v>0&&(i===hi||i===R.length-1)?esc(chFmt(b,v)):''}</span><span class="cb"><i style="height:${v>0?Math.max(2,v/mx*100).toFixed(1):0}%"></i></span><span class="ck">${esc(k.split(' ')[0])}</span></div>`).join('')}</div>`}
+ else{const names=D_.ord&&D_.ord.length<8?[...D_.ord,'Not set']:foldTo(R,6).map(x=>x[0]);R=foldTo(R,6);const s=R.reduce((q,x)=>q+x[1],0)||1,C=2*Math.PI*42;let at=0;const col=k=>k==='Other'?'var(--soft)':`var(--v${names.indexOf(k)+1})`;
+  body=`<div class="cdon"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(title)}">${R.map(([k,v])=>{const f=v/s,len=Math.max(.6,f*C-(R.length>1?2:0)),x=`<circle cx="60" cy="60" r="42" fill="none" stroke="${col(k)}" stroke-width="17" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}" transform="rotate(-90 60 60)" ${tip(k,v)}/>`;at+=f*C;return x}).join('')}<text x="60" y="65" text-anchor="middle" class="ctot">${esc(chFmt(b,D_.rows.reduce((q,x)=>q+x[1],0)))}</text></svg><ul>${R.map(([k,v])=>`<li><i style="background:${col(k)}"></i><span>${esc(k)}</span><b>${esc(chFmt(b,v))}</b><small>${Math.round(v/s*100)}%</small></li>`).join('')}</ul></div>`}
+ return`<div class="ch"><div class="chh"><h4>${esc(title)}</h4>${tag}</div><p class="muted">${esc(scope)}</p>${body}${D_.rows.length?`<details class="more cht"><summary>Show the numbers</summary><table><thead><tr><th>${esc(by[0].toUpperCase()+by.slice(1))}</th><th>${esc(what)}</th></tr></thead><tbody>${D_.rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(chFmt(b,v))}</td></tr>`).join('')}</tbody></table></details>`:''}</div>`}
+function chTip(e){const m=e?.target?.closest?.('[data-tipk]');let t=$('#ltip');if(!m){if(t)t.hidden=true;return}if(!t){t=document.createElement('div');t.id='ltip';document.body.appendChild(t)}t.textContent='';const v=document.createElement('b');v.textContent=m.dataset.tipv;t.append(v,document.createTextNode(' '+m.dataset.tipk));t.hidden=false;const r=m.getBoundingClientRect();t.style.left=Math.max(8,Math.min(innerWidth-t.offsetWidth-8,r.left+r.width/2-t.offsetWidth/2))+'px';t.style.top=Math.max(8,r.top-t.offsetHeight-6)+'px'}
+['pointerover','focusin'].forEach(t=>document.addEventListener(t,chTip));document.addEventListener('focusout',()=>chTip());addEventListener('scroll',()=>chTip(),{passive:true});
+/* ---- putting a section, the home page and your own tabs together ---- */
+function secBody(x,j,all,sIss){if(!x.items)return x.custom?CUSTOM[x.custom](j,all):`<div class="grid">${x.f.map(f=>fieldHTML(f,j,sIss)).join('')}</div>`;
+ let o='',g='';const put=()=>{if(g)o+=`<div class="grid">${g}</div>`;g=''};x.items.forEach(it=>{if(it.c){put();o+=CUSTOM[x.custom](j,all)}else g+=it.b?blkHTML(it):fieldHTML(it.fd,j,sIss)});put();return o||(x.items.some(i=>i.c)?'':'<div class="grid"></div>')}
+const tabsHTML=()=>LAY?.pages.length?`<nav class="ptabs" aria-label="Home tabs"><button type="button" data-ptab="" aria-current="${S.view==='page'?'false':'page'}">Home</button>${LAY.pages.map(p=>`<button type="button" data-ptab="${p.id}" aria-current="${S.view==='page'&&S.id===p.id?'page':'false'}">${esc(p.t)}</button>`).join('')}</nav>`:'';
+const flowHTML=(L,PC)=>{let o='',g='';const put=()=>{if(g)o+=`<div class="grid hg">${g}</div>`;g=''};L.forEach(x=>{if(x.hide)return;if(x.b)g+=blkHTML(x);else{put();o+=PC[x.k]||''}});put();return o};
+const homeT=(k,d)=>esc(LAY?.home.find(x=>x.k===k)?.h||d||HOMEP[k]);
+const homeHTML=PC=>tabsHTML()+(LAY?flowHTML(LAY.home,PC):Object.values(PC).join('\n '));
+function pageView(){const p=LAY?.pages.find(x=>x.id===S.id);if(!p){S={view:'home',id:null,step:'job'};return home()}$('#app').innerHTML=`${tabsHTML()}<h1 class="pgh">${esc(p.t)}</h1>${p.items.length?flowHTML(p.items,{}):'<p class="muted">Nothing on this tab yet.</p>'}`;limFill()}
+/* ---- the shared copy, and the editor itself (editor.js, owner only) ---- */
+let LIVE=null,EDT=null;
+function layIn(d,quiet){const L=d?layNorm(d):null,s=JSON.stringify(L);if(s===JSON.stringify(LIVE))return;LIVE=L;if(L)LS.set('lay',L);else try{localStorage.removeItem('mhiaudit.lay')}catch(e){}
+ if(quiet){layUse(L);return}if(EDT?.on){EDT.live();return}clearTimeout(dt);layUse(L);if(S.view==='home'||S.view==='page')render_();else if(S.view!=='admin')rerender();imgLoad()}
+function render_(){const y=window.scrollY;band();S.view==='page'?pageView():home();window.scrollTo?.(0,y)}
+function editorOpen(tab){if(!isAdmin||!window.MHIEDIT)return brandDlg();EDT=EDT||window.MHIEDIT({$,$$,esc,num,has,toast,uid,isObj,isoDay,dayT,HOST,LS,kvPut,kvGet,okImg,IMGS,imgLoad,limFill,BSTEPS,BSTEP,BSEC,BFLD,HEADS,TAILS,MIDS,XID,IMID,HEXC,OWNT,CHT,CHM,CHG,HOMEP,HOMEHIDE,GROUPS,FONTS,DEFBRAND,ratio,inkOn,layNorm,layUse,layHide,layReq,secLock,noPlace,layImgs,chGroups,blkHTML,blkSize,szCls,fldCls,fieldHTML,CUSTOM,STEPS,seed,hydrateImgs,homePieces,tabsHTML,migrate,render:()=>render(),band:()=>band(),
+ get S(){return S},set S(v){S=v},get jobs(){return jobs},get brand(){return brand},get LIVE(){return LIVE},get db(){return dbh},goLive:L=>{LIVE=L;L?LS.set('lay',L):0}});posSave();EDT.open(tab)}
+
 /* ================= validation ================= */
 const isShown=(f,j)=>!f.show||f.show(j);
 const isReq=(f,j)=>typeof f.req==='function'?f.req(j):!!f.req;
@@ -379,7 +531,7 @@ const STEPX={int:j=>Object.values(j.v.dims||{}).some(x=>Object.values(x||{}).som
 // something was entered on this step, beyond what the app fills in by itself
 const worked=(j,sid)=>!!(STEPX[sid]?.(j)||(STEPS.find(s=>s.id===sid)?.secs||[]).some(x=>(x.f||[]).some(f=>f.t!=='calc'&&f.id!=='adate'&&!KEEP.includes(f.id)&&(f.t==='photo'?(j.p?.[f.id]||[]).length:has(j.v[f.id])))));
 const opened=(j,sid)=>!!(j.touched?.[sid]||j.seen?.[sid]||j.step===sid);
-function issues(j,opt={}){const out=issues0(j,opt),W={};out.forEach(i=>{if(i.lv!=='err')return;i.b=isBlankMsg(i.m);i.k=!opened(j,i.s)?'left':i.b?(j.touched?.[i.s]&&(W[i.s]??=worked(j,i.s))?'error':'left'):'error'});return out}
+function issues(j,opt={}){const out=issues0(j,opt),W={};out.forEach(i=>{if(i.f&&FSTEP[i.f])i.s=FSTEP[i.f];if(i.lv!=='err')return;i.b=isBlankMsg(i.m);i.k=!opened(j,i.s)?'left':i.b?(j.touched?.[i.s]&&(W[i.s]??=worked(j,i.s))?'error':'left'):'error'});return out}
 const lowFirst=m=>/^(Required|Photo|Enter|Add|Answer|List|Customer|Program)/.test(m)?m[0].toLowerCase()+m.slice(1):m;
 // how an issue reads beside its own field
 const msgOf=i=>i.k==='error'&&i.b?`Skipped: ${lowFirst(i.m)}`:i.m;
@@ -392,7 +544,7 @@ const countChips=(L,at='')=>{const l=nLeft(L),e=nErr(L);return`${e?`<button type
 function issues0(j,opt={}){const out=[];const push=(s,f,lv,m)=>out.push({s,f,lv,m});
  FIELDS.forEach(f=>{const push=(s,k,lv,m)=>out.push({s,f:k,lv,m,n:f.l});if(skipped(j,f.step)||!isShown(f,j)||f.t==='calc')return;const v=j.v[f.id];
   if(f.t==='photo'){const n=(j.p[f.id]||[]).length;if(isReq(f,j)&&n<(f.ph||1))push(f.step,f.id,'err',`Photo required (${n}/${f.ph||1})`);return}
-  if(f.t==='multi')return;
+  if(f.t==='multi'){if(f.own&&f.req&&!has(v))push(f.step,f.id,'err','Required');return}
   if(!has(v)){if(isReq(f,j))push(f.step,f.id,'err','Required');return}
   if(f.t==='num'){const n=num(v);if(!isFinite(n)){push(f.step,f.id,'err','Not a number');return}if((f.min!=null&&n<f.min)||(f.max!=null&&n>f.max)){push(f.step,f.id,'err',`Outside expected range ${f.min}–${f.max}${f.u?' '+f.u:''} — re-check the reading`);return}}
   if(f.chk){const r=f.chk(f.t==='num'?num(v):v,j);if(r)push(f.step,f.id,r[0],r[1])}});
@@ -532,7 +684,7 @@ let jobs=LS.get('jobs',null);const lsHad=Array.isArray(jobs)&&jobs.length>0;if(!
 function migrate(list=jobs){list.forEach(j=>{if(j.resAt&&!j.rr)j.rr=[{...rrSnap(j,'(recorded before revision history existed)'),at:j.resAt}];if(j.resAt&&!j.asLk)j.asLk={mode:'tier',b1:500,b2:1000,t1:.95,t2:1.9,t3:2.35,m2:2.35};if(OLDST[j.status])j.status=OLDST[j.status];if(!STAGES.includes(j.status))j.status='Draft'});
 list.forEach(j=>(j.scope||[]).forEach(l=>{if(l.code==='OTHER'){l.code='CUSTOM';l.price=l.price||1;l.unit=l.unit||'$';l.cat=l.cat||'HS'}}))}migrate();
 // Saves go to IndexedDB (room for hundreds of audits); localStorage keeps a copy only while it's small.
-let saveT=null,saveFail=false,readFail=false,dbOk=false,retryT=null;const save=()=>{jobs.forEach(j=>j.updated=j.updated||Date.now());clearTimeout(saveT);saveT=setTimeout(flush,300)};
+let saveT=null,saveFail=false,readFail=false,dbOk=false,retryT=null;const save=()=>{if(EDT?.on)return;jobs.forEach(j=>j.updated=j.updated||Date.now());clearTimeout(saveT);saveT=setTimeout(flush,300)};
 const lsFlag=(k,on)=>{try{on?localStorage.setItem('mhiaudit.'+k,'1'):localStorage.removeItem('mhiaudit.'+k)}catch(e){}};
 // dbOk: the audits in the database were read (or there were none). Until then nothing is written there, so a failed read can never replace saved audits.
 // "ahead" marks a localStorage copy that is newer than the database; "big" marks audits too large for a localStorage copy.
@@ -569,7 +721,7 @@ function saveBar(){const el=$('#savebar');if(!el)return;const n=phBad.size;
 addEventListener('resize',()=>{if(saveFail||readFail||phBad.size)saveBar()});
 addEventListener('pagehide',()=>{posSave();atSave();if(saveT)flush()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&saveT)flush()});
 let S={view:'home',id:null,step:'job'};
-const J=()=>jobs.find(j=>j.id===S.id);
+const J=()=>EDT?.on&&S.id==='~ed'?EDT.job:jobs.find(j=>j.id===S.id);
 const snap=()=>{try{window.claude?.hot?.snapshot(()=>({view:S.view,id:S.id,step:S.step,y:window.scrollY||0}))}catch(e){}};
 let dl=null;window.claude?.use?.('downloads')?.then(x=>{dl=x}).catch(()=>{});
 async function download(name,data){if(!dl){try{const b=data instanceof Blob?data:new Blob([data]);const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Saved '+name);return true}catch(e){toast('Downloads unavailable in this view');return false}}
@@ -577,7 +729,7 @@ async function download(name,data){if(!dl){try{const b=data instanceof Blob?data
 
 /* ================= rendering: fields ================= */
 const SRE='<span class="sr">, empty, to fill in</span>';
-function fieldHTML(f,j,iss){if(!isShown(f,j))return'';const v=j.v[f.id];const fi=iss.filter(i=>i.f===f.id);const worst=fi.find(i=>i.lv==='stop')||fi.find(i=>i.lv==='err')||fi.find(i=>i.lv==='warn')||fi.find(i=>i.lv==='info');
+function fieldHTML(f,j,iss){if(!isShown(f,j))return'';const v=j.v[f.id];if(f.own&&f.o&&has(v)){const x=[].concat(v).filter(y=>!f.o.includes(y));if(x.length)f={...f,o:f.o.concat(x)}}const fi=iss.filter(i=>i.f===f.id);const worst=fi.find(i=>i.lv==='stop')||fi.find(i=>i.lv==='err')||fi.find(i=>i.lv==='warn')||fi.find(i=>i.lv==='info');
  const typing=has(v)&&f.t==='num'&&document.activeElement?.id==='f-'+f.id&&!FX.on;const showErr=worst&&(worst.lv!=='err'||(worst.k==='error'&&!typing));const isLeft=worst?.k==='left';
  const lab=`<label class="l" for="f-${f.id}">${esc(f.l)}${f.u?` <span class="muted">(${esc(f.u)})</span>`:''}${isReq(f,j)?' <span class="req">*</span>':''}${isLeft?SRE:''}</label>`;
  let inp='';
@@ -588,7 +740,7 @@ function fieldHTML(f,j,iss){if(!isShown(f,j))return'';const v=j.v[f.id];const fi
  else if(f.t==='ta')inp=`<textarea id="f-${f.id}" data-f="${f.id}">${esc(v)}</textarea>`;
  else if(f.t==='calc')inp=`<div class="calc" id="f-${f.id}">${esc(f.calc(j))}</div>`;
  else if(f.t==='photo')inp=photoHTML(f.id,j,f.ph||1);
- return`<div class="f ${f.w==='wide'||f.t==='multi'?'wide':''} ${showErr&&worst.lv!=='info'&&worst.lv!=='warn'?'e':isLeft?'lf':''}">${f.t==='photo'?`<span class="l">${esc(f.l)}${isReq(f,j)?' <span class="req">*</span>':''}${isLeft?SRE:''}</span>`:lab}${inp}${f.h?`<div class="hint">${esc(f.h)}</div>`:''}${showErr?msgDiv(worst):''}</div>`}
+ return`<div class="f ${fldCls(f)} ${showErr&&worst.lv!=='info'&&worst.lv!=='warn'?'e':isLeft?'lf':''}">${f.t==='photo'?`<span class="l">${esc(f.l)}${isReq(f,j)?' <span class="req">*</span>':''}${isLeft?SRE:''}</span>`:lab}${inp}${f.h?`<div class="hint">${esc(f.h)}</div>`:''}${showErr?msgDiv(worst):''}</div>`}
 function photoHTML(key,j,min){const ids=j.p[key]||[];return`<div class="ph" data-phk="${key}">${ids.map(id=>`<span class="pin"><img data-img="${id}" alt="Photo" tabindex="0"><button type="button" class="x" data-rm="${key}|${id}" aria-label="Remove photo">×</button></span>`).join('')}<label class="add">Take photo${ids.length<min?`<br>${ids.length}/${min}`:''}<input type="file" accept="image/*" capture="environment" data-cap="${key}"></label><label class="add">Choose photos<input type="file" accept="image/*" multiple data-cap="${key}"></label></div>`}
 async function doExp(j,k){const name=(j.v.pid||'audit')+'-'+(j.v.cname||'').replace(/\W+/g,'-');
  if(k==='snap')return download(name+'-snapshot.html',await snapshotDoc(j));if(k==='sum')return download(name+'-summary.html',await summary(j));if(k==='rec')return download(name+'-record.csv',recordCsv(j));if(k==='csv')return download(name+'-lines.csv',csv(j));if(k==='chg')return download(name+'-changes.csv',changesCsv(j));
@@ -811,7 +963,7 @@ function suggest(j){const v=j.v,o=[];if(outcome(j)!=='go')return o;const r=vent(
  return o}
 
 /* ================= views ================= */
-function band(){const j=S.view!=='home'?J():null;$('#band').innerHTML=`${brand.logo?`<img class="logo" src="${esc(brand.logo)}" alt="Ameren Illinois Energy Efficiency Program">`:''}${brand.logo&&brand.mark?'<span class="div"></span>':''}${brand.mark?`<img class="mh" src="${esc(brand.mark)}" alt="Mobile Home Initiative">`:''}<b>${brand.mark?'Field audit':esc(brand.prog)+' field audit'}</b><span class="tag">Prototype · sample data</span>${j?`<span class="tag cn">${esc(j.v.cname||'New audit')}</span>`:''}<span class="sp"></span>${HOST.band()}${S.view!=='home'?'<button data-home="1">← Home</button>':`${isAdmin?'<button data-admin>Program settings</button>':''}`}`}
+function band(){const j=S.view!=='home'&&S.view!=='edit'?J():null;$('#band').innerHTML=`${brand.logo?`<img class="logo" src="${esc(brand.logo)}" alt="Ameren Illinois Energy Efficiency Program">`:''}${brand.logo&&brand.mark?'<span class="div"></span>':''}${brand.mark?`<img class="mh" src="${esc(brand.mark)}" alt="Mobile Home Initiative">`:''}<b>${brand.title?esc(brand.title):brand.mark?'Field audit':esc(brand.prog)+' field audit'}</b>${brand.tag===''?'':`<span class="tag">${esc(brand.tag||'Prototype · sample data')}</span>`}${j?`<span class="tag cn">${esc(j.v.cname||'New audit')}</span>`:''}<span class="sp"></span>${HOST.band()}${S.view!=='home'?'<button data-home="1">← Home</button>':`${isAdmin?`${window.MHIEDIT?'<button data-edlay="">App editor</button>':''}<button data-admin>Program settings</button>`:''}`}`}
 let HF={q:'',f:'all'};
 /* ---- where a job stands, and what happens next ---- */
 const GROUPS=[['audit','Audit','At the home. Finish the steps, then submit the reservation request.'],['wait','Waiting for approval','Reservation submitted. Ameren and Leidos review it in ALEET.'],['test','Work and test-out','Approved. Do the work, then record what was installed.'],['sub','Submitted','Both submissions are in. Ameren and Leidos take it from here.']];
@@ -844,28 +996,28 @@ function jobCard(j,p){const o=outcome(j),g=jobGroup(j),ro=readOnly(j),n=phaseOf(
 function trackRows(){return jobs.slice().sort((a,b)=>(b.created||0)-(a.created||0)).map(j=>{let c=NaN,k=NaN,t=NaN;try{const p=PJ(j);c=p.scope.reduce((s,l)=>s+lineTotal(p,l),0)+mileTotal(j);const v=savTot(sav(j));k=v.kwh;t=v.thm}catch(e){}return{j,c,k,t,p:progress(j)}})}
 const isoDay=t=>{if(!t||!isFinite(t))return'';const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 function trackCsv(){const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';return[['Customer','Project ID','Address','City','Ally','Where it stands','ALEET stage','Type','Started','Last opened','Reserved','Approved','Submitted','To fill in','Errors','Cost','kWh per year','Therms per year','Final or planned','Sample']].concat(trackRows().map(({j,c,k,t,p})=>[j.v.cname,j.v.pid,j.v.addr,j.v.city,j.v.ally,GROUPS.find(g=>g[0]===jobGroup(j))[1],j.status,aleetType(j),isoDay(j.created),isoDay(j.opened),j.resAt,j.resOkAt,j.subAt,readOnly(j)?'':p.left,readOnly(j)?'':p.wrong,isFinite(c)?c.toFixed(2):'',isFinite(k)?Math.round(k):'',isFinite(t)?t.toFixed(1):'',phaseOf(j)==='final'?'Final':'Planned',j.sample?'Yes':''])).map(r=>r.map(q).join(',')).join('\r\n')}
-function home(){const P=new Map(jobs.map(j=>[j.id,progress(j)]));const q=HF.q.trim().toLowerCase();
+function homePieces(){const P=new Map(jobs.map(j=>[j.id,progress(j)]));const q=HF.q.trim().toLowerCase();
  const cnt={audit:0,wait:0,test:0,sub:0,up:0};jobs.forEach(j=>{cnt[jobGroup(j)]++;if(notUp(j))cnt.up++});
  const last=j=>j.opened||j.updated||j.created||0;
  const list=jobs.filter(j=>{if(HF.f==='up'?!notUp(j):HF.f!=='all'&&jobGroup(j)!==HF.f)return false;if(!q)return true;return[j.v.cname,j.v.pid,j.v.addr,j.v.city,j.v.ally,j.status].join(' ').toLowerCase().includes(q)}).sort((a,b)=>last(b)-last(a));
  // the job in hand: the one opened last that still has something to do
  const cur=jobs.length>1?jobs.filter(j=>j.opened&&!readOnly(j)&&jobGroup(j)!=='wait').sort((a,b)=>b.opened-a.opened)[0]:null,cp=cur&&P.get(cur.id),cs=cur?Math.max(0,SID.indexOf(cur.step)):0;
- const more=new Set([...$$('#app .job details[open]')].map(x=>x.closest('.job').querySelector('[data-open]')?.dataset.open)),ropen=$('#about')?.open,bopen=$('#bin')?.open;
+ const ropen=$('#about')?.open;
  const groups=GROUPS.map(([k,t,w])=>[k,t,w,list.filter(j=>jobGroup(j)===k)]).filter(g=>g[3].length);
  const repJobs=jobs.slice().sort((a,b)=>last(b)-last(a));
  const T=HF.track?trackRows():[];
- $('#app').innerHTML=`<div class="homehead"><h1>Home</h1><button class="a big" data-new>+ Start a new audit</button></div>${HOST.home()}
- ${cur?`<section class="nowjob" aria-label="Current job"><div class="nj"><div class="lab">Pick up where you left off</div><h2>${esc(cur.v.cname||'New audit')}</h2><div>${jobWhere(cur)}</div><div class="stp">Step ${cs+1} of ${SID.length}: <b>${esc(STEPS[cs].t)}</b></div>${datesHTML(cur)}</div><div class="nr"><button class="big" data-open="${esc(cur.id)}">Continue</button><div class="row">${cp.wrong?`<button type="button" class="pill er" data-open="${esc(cur.id)}" data-at="error">${errsW(cp.wrong)}</button>`:''}${cp.left?`<button type="button" class="pill lf" data-open="${esc(cur.id)}" data-at="left">${cp.left} to fill in</button>`:''}${cp.errs?'':'<span class="chip ok">Ready</span>'}</div></div></section>`:''}
- <section aria-label="Your audits"><div class="hsec"><h2>Your audits</h2><span class="muted">${jobs.length?'Tap a stage to see only those jobs.':'Every job goes through these four stages.'}</span></div>
+ return{start:`<div class="homehead"><h1>${homeT('start')}</h1><button class="a big" data-new>${esc(LAY?.home.find(x=>x.k==='start')?.x||'+ Start a new audit')}</button></div>${HOST.home()}`,
+ now:cur?`<section class="nowjob" aria-label="Current job"><div class="nj"><div class="lab">${homeT('now')}</div><h2>${esc(cur.v.cname||'New audit')}</h2><div>${jobWhere(cur)}</div><div class="stp">Step ${cs+1} of ${SID.length}: <b>${esc(STEPS[cs].t)}</b></div>${datesHTML(cur)}</div><div class="nr"><button class="big" data-open="${esc(cur.id)}">Continue</button><div class="row">${cp.wrong?`<button type="button" class="pill er" data-open="${esc(cur.id)}" data-at="error">${errsW(cp.wrong)}</button>`:''}${cp.left?`<button type="button" class="pill lf" data-open="${esc(cur.id)}" data-at="left">${cp.left} to fill in</button>`:''}${cp.errs?'':'<span class="chip ok">Ready</span>'}</div></div></section>`:'',
+ audits:`<section aria-label="Your audits"><div class="hsec"><h2>${homeT('audits')}</h2><span class="muted">${jobs.length?'Tap a stage to see only those jobs.':'Every job goes through these four stages.'}</span></div>
  <div class="stages" role="group" aria-label="Show by stage">${GROUPS.map(([k,t],i)=>`<button type="button" data-hf="${k}" aria-pressed="${HF.f===k}"><span class="c">${cnt[k]}</span><span>${t}</span></button>`).join('')}</div>
  ${jobs.length>3||q||HF.f!=='all'?`<div class="filters"><input id="hsearch" type="search" placeholder="Search customer, project ID, address, ally" aria-label="Search audits" value="${esc(HF.q)}">${cnt.up?`<button type="button" class="g" data-hf="up" aria-pressed="${HF.f==='up'}">Package not saved: ${cnt.up}</button>`:''}${HF.f!=='all'?'<button type="button" class="g" data-hf="all">Show all</button>':''}</div>`:''}
  ${jobs.length?list.length?'':'<p class="muted" style="margin:18px 0">No audits match.</p>':'<div class="empty"><h3>No audits on this iPad yet</h3><p>Tap Start a new audit when you arrive at the home. The app walks you through it step by step and saves as you go.</p></div>'}
- ${groups.map(([k,t,w,L])=>`<div class="hgrp"><h3>${t} <span class="muted">${L.length}</span></h3><p class="muted">${w}</p><div class="jobs">${L.map(j=>jobCard(j,P.get(j.id))).join('')}</div></div>`).join('')}</section>
- ${jobs.length?`<section class="hsub" aria-label="Reports"><div class="hsec"><h2>Reports</h2><span class="muted">For tracking and sharing. Nothing here changes an audit.</span></div><div class="cols"><div class="panel"><h3>One audit</h3><label class="l" for="rep-job">Audit</label><select id="rep-job">${repJobs.map(j=>`<option value="${esc(j.id)}" ${HF.rep===j.id?'selected':''}>${esc([j.v.cname||'New audit',j.v.pid].filter(Boolean).join(' · '))}</option>`).join('')}</select><div class="row" style="margin-top:12px"><button data-rexp="snap">Project snapshot</button><button class="g" data-rexp="sum">Summary report</button><button class="g" data-rexp="csv">Line items (CSV)</button></div></div>
+ ${groups.map(([k,t,w,L])=>`<div class="hgrp"><h3>${t} <span class="muted">${L.length}</span></h3><p class="muted">${w}</p><div class="jobs">${L.map(j=>jobCard(j,P.get(j.id))).join('')}</div></div>`).join('')}</section>`,
+ reports:jobs.length?`<section class="hsub" aria-label="Reports"><div class="hsec"><h2>${homeT('reports')}</h2><span class="muted">For tracking and sharing. Nothing here changes an audit.</span></div><div class="cols"><div class="panel"><h3>One audit</h3><label class="l" for="rep-job">Audit</label><select id="rep-job">${repJobs.map(j=>`<option value="${esc(j.id)}" ${HF.rep===j.id?'selected':''}>${esc([j.v.cname||'New audit',j.v.pid].filter(Boolean).join(' · '))}</option>`).join('')}</select><div class="row" style="margin-top:12px"><button data-rexp="snap">Project snapshot</button><button class="g" data-rexp="sum">Summary report</button><button class="g" data-rexp="csv">Line items (CSV)</button></div></div>
   <div class="panel"><h3>All audits</h3><p class="muted">Where each job stands, its dates, cost and estimated savings.</p><div class="row"><button data-track aria-expanded="${!!HF.track}">${HF.track?'Hide the job tracker':'Show the job tracker'}</button><button class="g" data-trackcsv>Save as CSV</button></div></div></div>
-  ${HF.track?`<div class="scroll trk"><table><thead><tr><th>Customer</th><th>Where it stands</th><th>Started</th><th>Reserved</th><th>Submitted</th><th>Cost</th><th>kWh / yr</th><th>Therms / yr</th></tr></thead><tbody>${T.map(({j,c,k,t})=>`<tr><td><b>${esc(j.v.cname||'New audit')}</b><div class="muted">${esc(j.v.pid||'')}${j.sample?' · sample':''}</div></td><td>${GROUPS.find(g=>g[0]===jobGroup(j))[1]}</td><td>${esc(dayT(j.created))}</td><td>${esc(j.resAt||'')}</td><td>${readOnly(j)?esc(j.subAt||''):''}</td><td>${money(c)}</td><td>${fx(k)}</td><td>${fx(t,1)}</td></tr>`).join('')}</tbody></table></div>`:''}</section>`:''}
- <section class="hsub" aria-label="Backup and storage"><div class="hsec"><h2>Backup and storage</h2></div><div id="storeslot"></div>${binHTML()}</section>
- <details class="cat" id="about" ${ropen?'open':''}><summary>About this app</summary><p class="muted" style="max-width:70ch">The field app captures only what has to be seen, measured or photographed at the home. Everything else is filled in once, somewhere else, and flows in.</p>
+  ${HF.track?`<div class="scroll trk"><table><thead><tr><th>Customer</th><th>Where it stands</th><th>Started</th><th>Reserved</th><th>Submitted</th><th>Cost</th><th>kWh / yr</th><th>Therms / yr</th></tr></thead><tbody>${T.map(({j,c,k,t})=>`<tr><td><b>${esc(j.v.cname||'New audit')}</b><div class="muted">${esc(j.v.pid||'')}${j.sample?' · sample':''}</div></td><td>${GROUPS.find(g=>g[0]===jobGroup(j))[1]}</td><td>${esc(dayT(j.created))}</td><td>${esc(j.resAt||'')}</td><td>${readOnly(j)?esc(j.subAt||''):''}</td><td>${money(c)}</td><td>${fx(k)}</td><td>${fx(t,1)}</td></tr>`).join('')}</tbody></table></div>`:''}</section>`:'',
+ store:`<section class="hsub" aria-label="Backup and storage"><div class="hsec"><h2>${homeT('store')}</h2></div><div id="storeslot"></div>${binHTML()}</section>`,
+ about:`<details class="cat" id="about" ${ropen?'open':''}><summary>${homeT('about')}</summary><p class="muted" style="max-width:70ch">The field app captures only what has to be seen, measured or photographed at the home. Everything else is filled in once, somewhere else, and flows in.</p>
  <div class="scroll"><table><thead><tr><th>Captured</th><th>Where</th><th>Why</th></tr></thead><tbody>
  <tr><td>Customer, tier, address, project ID, service type</td><td>Reservation (Salesforce) → prefilled, locked</td><td>Typed once by intake; no retyping or typos in the field</td></tr>
  <tr><td>Prices, measure codes, H&S vs authorized category</td><td>Program catalog (office) → locked in the app</td><td>Ends free-text "Other" lines and double coding${NOTE.double?` (${esc(NOTE.double)})`:''}</td></tr>
@@ -873,22 +1025,24 @@ function home(){const P=new Map(jobs.map(j=>[j.id,progress(j)]));const q=HF.q.tr
  <tr><td>kWh / therm estimates (IL TRM)</td><td>Back office calculation from the field data</td><td>Auditors shouldn't maintain TRM tables on an iPad</td></tr>
  <tr><td>Terms & conditions, Ally agreement</td><td>Shown at signing, stored by version</td><td>Legal text doesn't belong in an editable sheet</td></tr>
  <tr><td>QC inspection</td><td>Same record, opened by the FutEE inspector</td><td>Compares ally-reported numbers with retests automatically</td></tr></tbody></table></div>
- <p class="note muted">Prototype: audits and photos are kept on this iPad until their upload package is saved. Sample customers and photos are invented.</p><button class="g" data-reset>Reload sample audits</button>${HOST.about()}</details>`;
+ <p class="note muted">Prototype: audits and photos are kept on this iPad until their upload package is saved. Sample customers and photos are invented.</p><button class="g" data-reset>Reload sample audits</button>${HOST.about()}</details>`}}
+function home(){const more=new Set([...$$('#app .job details[open]')].map(x=>x.closest('.job').querySelector('[data-open]')?.dataset.open)),bopen=$('#bin')?.open;
+ $('#app').innerHTML=homeHTML(homePieces());limFill();
  $$('#app .job').forEach(x=>{if(more.has(x.querySelector('[data-open]')?.dataset.open))x.querySelector('details').open=true});
  if(bopen&&$('#bin'))$('#bin').open=true;
  storageHTML().then(h=>{const x=$('#storeslot');if(x&&S.view==='home')x.innerHTML=h}).catch(()=>{})}
 const readOnly=j=>stIdx(j)>=3&&!j.reopen;
-function audit(){const j=J();if(!j){S.view='home';return render()}const all=issues(j);const st=STEPS.find(s=>s.id===S.step)||STEPS[0];
+function audit(){const j=J();if(!j){S.view='home';return render()}if(!SID.includes(S.step))S.step='job';const all=issues(j);const st=STEPS.find(s=>s.id===S.step)||STEPS[0];
 const ro=readOnly(j);const rail=STEPS.map((s,i)=>{const si=all.filter(x=>x.s===s.id&&x.lv==='err');const sk=skipped(j,s.id);const vis=j.seen?.[s.id]||s.id===st.id,e=sk||ro?0:nErr(si),l=sk||ro?0:nLeft(si);return`<button data-step="${s.id}" aria-current="${s.id===st.id?'step':'false'}" class="${sk?'skip':e?'err':vis&&!si.length?'done':''}"><span class="n">${sk?'–':vis&&!si.length?'✓':i+1}</span><span>${esc(s.t)}<small>${sk?(s.id==='install'&&outcome(j)==='go'?'locked until the work is done':'skipped'):esc(s.where.split('—')[0])}</small></span><span class="cts">${e?`<span class="pill er" aria-label="${errsW(e)}">${e}</span>`:''}${l?`<span class="pill lf" aria-label="${l} to fill in">${l}</span>`:''}</span></button>`}).join('');
  const sIss=stepIssues(j,st.id,all);const idx=SID.indexOf(st.id);
- const body=skipped(j,st.id)?(st.id==='install'&&outcome(j)==='go'?`<div class="banner info"><b>Locked until the work is done.</b> This page opens once the reservation is approved and you tap Start final scope on Review. It holds everything measured after the work: final blower door, final pressure pan, fan airflow, installed equipment and the combustion retest.</div>${earlyPost(j).length?`<div class="card"><b>Final readings already typed on this audit</b><p class="muted" style="margin:4px 0 0">They are kept, and you'll be asked to check them when this page opens.</p><ul>${earlyPost(j).map(([a,b])=>`<li>${esc(a)}: ${esc(b)}</li>`).join('')}</ul></div>`:''}`:'<div class="banner info">Skipped because the audit ended (safety stop or walk-away). Go to Review to sign.</div>'):st.secs.filter(x=>!x.show||x.show(j)).map(x=>`<div class="sec"><h3>${esc(x.h)}</h3>${x.note?`<p class="muted">${esc(x.note)}</p>`:''}${x.custom?CUSTOM[x.custom](j,all):`<div class="grid">${x.f.map(f=>fieldHTML(f,j,sIss)).join('')}</div>`}</div>`).join('');
+ const body=skipped(j,st.id)?(st.id==='install'&&outcome(j)==='go'?`<div class="banner info"><b>Locked until the work is done.</b> This page opens once the reservation is approved and you tap Start final scope on Review. It holds everything measured after the work: final blower door, final pressure pan, fan airflow, installed equipment and the combustion retest.</div>${earlyPost(j).length?`<div class="card"><b>Final readings already typed on this audit</b><p class="muted" style="margin:4px 0 0">They are kept, and you'll be asked to check them when this page opens.</p><ul>${earlyPost(j).map(([a,b])=>`<li>${esc(a)}: ${esc(b)}</li>`).join('')}</ul></div>`:''}`:'<div class="banner info">Skipped because the audit ended (safety stop or walk-away). Go to Review to sign.</div>'):st.secs.filter(x=>!x.show||x.show(j)).map(x=>`<div class="sec"><h3>${esc(x.h)}</h3>${x.note?`<p class="muted">${esc(x.note)}</p>`:''}${secBody(x,j,all,sIss)}</div>`).join('');
  const stops=all.filter(i=>i.lv==='stop'&&i.s===st.id);
  const railKey=ro?'':`<div class="key"><span><i class="pill lf">3</i> To fill in</span><span><i class="pill er">1</i> Error: skipped or wrong</span></div>`;
  $('#app').innerHTML=`<div class="shell"><nav class="rail" aria-label="Audit steps">${rail}${railKey}</nav><section><div class="stephead"><div><div class="where">Step ${idx+1} of ${SID.length} · ${esc(st.where)}</div><h2>${esc(st.t)}</h2>${ally2On(j)&&WHOS.includes(st.id)&&!skipped(j,st.id)?`<div class="whoby"><span>Done by</span>${whoBtns(j,whoOf(j,st.id),'data-who','Who did this part')}</div>`:''}</div><div class="row">${ro||skipped(j,st.id)?'':sIss.some(i=>i.lv==='err')?countChips(sIss):st.id==='review'?'':'<span class="chip ok">Step complete</span>'}${sIss.filter(i=>i.lv==='warn').length?`<span class="chip warn">${sIss.filter(i=>i.lv==='warn').length} warning${sIss.filter(i=>i.lv==='warn').length===1?'':'s'}</span>`:''}</div></div>
  ${stops.map(s=>`<div class="banner stop">${esc(s.m)}</div>`).join('')}${st.id!=='review'?holds(j).map(h=>`<div class="banner warn">Hold: ${esc(h)}</div>`).join(''):''}
  ${body}<div class="footer"><button class="g" data-back1 data-step="${SID[idx-1]||SID[0]}" ${idx?'':'disabled'}>← Back</button><span class="at">Step ${idx+1} of ${SID.length}${ro?'':` · ${st.id==='review'?(p=>p.errs?[p.wrong?errsW(p.wrong):'',p.left?p.left+' to fill in':''].filter(Boolean).join(', '):'done')(progress(j)):sIss.some(i=>i.lv==='err')?[nErr(sIss)?errsW(nErr(sIss)):'',nLeft(sIss)?nLeft(sIss)+' to fill in':''].filter(Boolean).join(', '):'done'}`}</span>${(()=>{const nx=SID.slice(idx+1).find(x=>!skipped(j,x));const st2=STEPS.find(x=>x.id===nx);return nx?`<button data-next="${nx}">Next: ${esc(st2?.t||'')} →</button>`:'<span class="muted">Last step</span>'})()}</div></section></div>`;
  if(readOnly(j)){const sec=$('#app section');sec.classList.add('ro');sec.insertAdjacentHTML('afterbegin',`<div class="banner info">Submitted ${esc(j.subAt||'')} · ${esc(j.status)}. This audit is read-only now; Ameren / Leidos review it in ALEET.${isAdmin?' Use “Reopen for corrections” on Review if they send it back.':''}</div>`);sec.querySelectorAll('input,select,textarea,button').forEach(el=>{if(el.closest('.rail,.footer'))return;const d=el.dataset;if(d.step||d.next||d.go||d.goto!==undefined||d.exp||d.upload!==undefined||d.qci!==undefined||d.reopen!==undefined||d.stage!==undefined||d.unlock!==undefined||d.del||el.tagName==='SUMMARY')return;el.disabled=true})}
- $$('#app section input').forEach(x=>x.setAttribute('enterkeyhint','next'));if(!ro)markEmpty(all);hydrateImgs();initSig();railFollow();fxAfter(j,all)}
+ $$('#app section input').forEach(x=>x.setAttribute('enterkeyhint','next'));if(!ro)markEmpty(all);hydrateImgs();limFill();initSig();railFollow();fxAfter(j,all)}
 // keep the current step visible in the step bar (horizontal on iPad portrait, vertical on wide screens)
 let railPos={l:0,t:0};function railFollow(){const r=$('.rail'),c=r&&r.querySelector('[aria-current=step]');if(!c)return;const horiz=getComputedStyle(r).flexDirection==='row';r.scrollLeft=railPos.l;r.scrollTop=railPos.t;const go=()=>{const o=horiz?{left:Math.max(0,c.offsetLeft-(r.clientWidth-c.offsetWidth)/2)}:{top:Math.max(0,c.offsetTop-(r.clientHeight-c.offsetHeight)/2)};try{r.scrollTo({...o,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}catch(e){if(o.left!=null)r.scrollLeft=o.left;else r.scrollTop=o.top}};requestAnimationFrame(go);r.onscroll=()=>{railPos={l:r.scrollLeft,t:r.scrollTop}}}
 /* ---- guided error fixing: first error → next → … → back to Review ---- */
@@ -930,14 +1084,14 @@ const POS={};let lastKey='',popping=false,navAt=0;
 const posKey=()=>S.view+'|'+(S.id||'')+'|'+(S.view==='audit'?S.step:'');
 const posSave=()=>{POS[posKey()]=window.scrollY||0};
 const goY=y=>{if(y>0)requestAnimationFrame(()=>window.scrollTo(0,y))};
-let atT;function atSave(){try{const o=LS.get('at',null)||{},p=isObj(o.pos)?o.pos:{};if(S.view==='audit'&&S.id){delete p[S.id];p[S.id]={s:S.step,y:Math.round(window.scrollY||0)};const k=Object.keys(p);if(k.length>40)delete p[k[0]]}
+let atT;function atSave(){if(EDT?.on)return;try{const o=LS.get('at',null)||{},p=isObj(o.pos)?o.pos:{};if(S.view==='audit'&&S.id){delete p[S.id];p[S.id]={s:S.step,y:Math.round(window.scrollY||0)};const k=Object.keys(p);if(k.length>40)delete p[k[0]]}
  localStorage.setItem('mhiaudit.at',JSON.stringify({view:S.view,id:S.id,step:S.step,y:Math.round(window.scrollY||0),t:Date.now(),pos:p}))}catch(e){}}
 addEventListener('scroll',()=>{clearTimeout(atT);atT=setTimeout(()=>{posSave();atSave()},400)},{passive:true});
 try{history.scrollRestoration='manual'}catch(e){}
 // each screen is a step in the browser's history, so the back gesture goes to the screen before instead of leaving the page
-function hist(){const k=posKey();if(k===lastKey)return;const first=!lastKey;lastKey=k;if(popping)return;try{const st={mhi:1,view:S.view,id:S.id,step:S.step};first?history.replaceState(st,''):history.pushState(st,'')}catch(e){}}
-addEventListener('popstate',e=>{const t=e.state;if(!t||t.mhi!==1)return;const g=$('#dlg');if(g?.open){g.close();try{history.pushState({mhi:1,view:S.view,id:S.id,step:S.step},'')}catch(x){}return}
- if(FX.on)fxStop();posSave();clearTimeout(dt);const j=jobs.find(x=>x.id===t.id),ok=t.view==='home'||(t.view==='admin'&&isAdmin&&ADM)||(j&&SID.includes(t.step));S=ok?{view:t.view,id:t.id||null,step:t.step||'job'}:{view:'home',id:null,step:'job'};if(j&&S.view==='audit'){j.step=S.step;save()}popping=true;try{render()}finally{popping=false}goY(POS[posKey()])});
+function hist(){if(EDT?.pv)return;const k=posKey();if(k===lastKey)return;const first=!lastKey;lastKey=k;if(popping)return;try{const st={mhi:1,view:S.view,id:S.id,step:S.step};first?history.replaceState(st,''):history.pushState(st,'')}catch(e){}}
+addEventListener('popstate',e=>{const t=e.state;if(!t||t.mhi!==1)return;if(EDT?.pv){EDT.back();try{history.pushState({mhi:1,view:'edit',id:'~ed',step:'job'},'')}catch(x){}return}const g=$('#dlg');if(g?.open){g.close();try{history.pushState({mhi:1,view:S.view,id:S.id,step:S.step},'')}catch(x){}return}
+ if(FX.on)fxStop();posSave();clearTimeout(dt);const j=jobs.find(x=>x.id===t.id),ok=t.view==='home'||(t.view==='page'&&LAY?.pages.some(p=>p.id===t.id))||(t.view==='admin'&&isAdmin&&ADM)||(j&&SID.includes(t.step));S=ok?{view:t.view,id:t.id||null,step:t.step||'job'}:{view:'home',id:null,step:'job'};if(j&&S.view==='audit'){j.step=S.step;save()}popping=true;try{render()}finally{popping=false}goY(POS[posKey()])});
 function nav(to,how){const j=J(),from=S.step;if(!j||!SID.includes(to))return;posSave();(j.seen=j.seen||{})[from]=1;let n=0;
  // moving on past a step turns its blanks into errors; going back never does
  if(SID.indexOf(to)>SID.indexOf(from)&&!readOnly(j)&&!skipped(j,from)&&how!=='jump'){const was=j.touched?.[from];(j.touched=j.touched||{})[from]=1;if(!was)n=issues(j).filter(i=>i.s===from&&i.k==='error'&&i.b).length}
@@ -973,7 +1127,7 @@ $('#app').addEventListener('change',e=>{const t=e.target;if(S.view!=='audit'||!h
  held={id:t.id,v:t.value,was:null};setTimeout(()=>{if(held&&held.id===t.id&&J())held.was=JSON.stringify(J());},50)},true);
 // typing over what an undo would put back drops the offer
 document.addEventListener('input',()=>{if(UN?.paths)setTimeout(()=>{const j=UN&&jobs.find(x=>x.id===UN.id);if(UN?.paths&&(!j||UN.paths.some(p=>pathNow(j,p)!==p[3])))snackOff()},0)});
-function render(){fxTyping=false;SIGOPEN='';band();hist();if(S.view==='home')home();else if(S.view==='admin')adminView();else if(S.view==='qci')qciView();else audit();snap();window.scrollTo?.(0,0);atSave()}
+function render(){fxTyping=false;SIGOPEN='';if(EDT)EDT.sync(S.view);band();hist();if(S.view==='home')home();else if(S.view==='page')pageView();else if(S.view==='edit')return EDT.view();else if(S.view==='admin')adminView();else if(S.view==='qci')qciView();else audit();snap();window.scrollTo?.(0,0);atSave()}
 let reFocus=false;function rerender(){if(drawing){clearTimeout(dt);dt=setTimeout(rerender,500);return}const od=S.view==='audit'?[...$$('#app details')].map(x=>x.open):[];const y=window.scrollY;const a=document.activeElement?.id;const pos=document.activeElement?.selectionStart;fxTyping=!!(FX.on&&a&&a===FX.fid&&document.activeElement.matches('input:not([type=file]),textarea'));band();if(S.view==='admin')return;if(S.view==='qci')qciView();else if(S.view==='audit')audit();else return;if(a){const e=document.getElementById(a);if(e){reFocus=true;try{e.focus({preventScroll:true})}finally{reFocus=false}try{if(pos!=null)e.setSelectionRange(pos,pos)}catch(x){}}}if(od.length){const nd=$$('#app details');if(nd.length===od.length)nd.forEach((x,i)=>{x.open=od[i]})}window.scrollTo(0,y)}
 
 /* ---- moving on to the next box, and keeping it in sight above the keyboard ---- */
@@ -1060,7 +1214,7 @@ function adminView(){if(!isAdmin){S.view='home';return home()}ADM=ADM||JSON.pars
  const rows=BASE.filter(m=>!m.custom).concat(ADM.added||[]).map(m=>{const o={...m,...(P[m.code]||{})};const ad=(ADM.added||[]).includes(m);const k=ad?'add:'+m.code:m.code;
   return`<tr class="${o.active===false?'muted':''}"><td>${esc(m.code)}${ad?' <span class="chip warn">new</span>':''}</td><td><input data-adm="${esc(k)}|name" value="${esc(o.name)}" aria-label="Name"></td><td><select data-adm="${esc(k)}|cat" aria-label="Category">${Object.keys(D.CAT).map(c=>`<option value="${c}" ${o.cat===c?'selected':''}>${esc(D.CAT[c])}</option>`).join('')}</select></td><td><input data-adm="${esc(k)}|unit" value="${esc(o.unit)}" style="max-width:90px" aria-label="Unit"></td><td>${o.tiered?'<span class="muted">tiers below</span>':o.money?'<span class="muted">actual</span>':`<input data-adm="${esc(k)}|price" inputmode="decimal" value="${esc(o.price)}" style="max-width:100px" aria-label="Price">`}${!ad&&P[m.code]&&has(P[m.code].price)&&P[m.code].price!==m.price?`<div class="muted" style="font-size:12px">built-in ${money(m.price)}</div>`:''}</td><td><button type="button" class="g" data-admact="${esc(k)}" aria-pressed="${o.active!==false}">${o.active===false?'Retired':'Active'}</button></td></tr>`}).join('');
  const ni=(id,l,v,w)=>`<div class="f"><label class="l" for="${id}">${l}</label><input id="${id}" data-admx="${id}" value="${esc(v)}" ${w?'':'inputmode="decimal"'}></div>`;
- $('#app').innerHTML=`<section class="sec"><div class="row" style="justify-content:space-between"><div><h2>Program settings</h2><p class="muted">${esc(HOST.adminNote)} Source now: <b>${esc(cfgSrc)}</b>${CFG.updatedAt?` · last saved ${esc(CFG.updatedAt.slice(0,16).replace('T',' '))}`:''}.</p></div><div class="row"><button class="a" data-admsave>Save pricing</button><button class="g" data-brand>Branding</button><button class="g" data-admreset>Reset to built-in</button><button class="g" data-home>Done</button></div></div>${HOST.admin()}
+ $('#app').innerHTML=`<section class="sec"><div class="row" style="justify-content:space-between"><div><h2>Program settings</h2><p class="muted">${esc(HOST.adminNote)} Source now: <b>${esc(cfgSrc)}</b>${CFG.updatedAt?` · last saved ${esc(CFG.updatedAt.slice(0,16).replace('T',' '))}`:''}.</p></div><div class="row"><button class="a" data-admsave>Save pricing</button><button class="g" data-brand>Look and logos</button><button class="g" data-admreset>Reset to built-in</button><button class="g" data-home>Done</button></div></div>${HOST.admin()}
  <div class="grid">${ni('a-py','Program year',ADM.py,1)}</div>
  <h3 style="margin-top:20px">Codes</h3><div class="scroll"><table class="lines"><thead><tr><th>Code</th><th>Name</th><th>Category</th><th>Unit</th><th>Price</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>
  <h3 style="margin-top:20px">Add a code</h3><div class="row"><input id="n-code" placeholder="Code (e.g. RCM-NEW)" style="max-width:170px"><input id="n-name" placeholder="Name" style="flex:2 1 220px"><select id="n-cat">${Object.keys(D.CAT).map(c=>`<option value="${c}">${esc(D.CAT[c])}</option>`).join('')}</select><input id="n-unit" placeholder="Unit" style="max-width:110px"><input id="n-price" placeholder="$" inputmode="decimal" style="max-width:100px"><button class="g" data-admadd>Add</button></div>
@@ -1223,14 +1377,13 @@ const thumb=d=>new Promise(r=>{const im=new Image();im.onload=()=>{const k=Math.
 /* ================= exports ================= */
 function csv(j){j=PJ(j);const fin=j._ph==='final';const SV=sav(j);const h=['ProjectID','Phase','Customer','Ally','Code','Measure','Category','GuideRef','Qty','Unit','UnitPrice','LineTotal','kWhPerYr','ThermsPerYr','TRMRef','Description','SavingsSource','PlannedQty','NotInstalledReason','ChangeReason','PriceOverride','OverrideReason','ALEETProduct','ALEETStage','ALEETType'];const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
  return[h.join(',')].concat((j.scope||[]).map((l,i)=>{const m=MC[l.code],sv=lineSav(SV,l,i);return[j.v.pid,fin?'Final':'Planned',j.v.cname,allyName(j,l.al||'P'),l.code,lineName(l),D.CAT[lineCat(l)]+(m.custom?' (custom, program review)':''),m.ref,l.q,m.custom?l.unit:m.unit,m.tiered?'tiered':m.custom?l.price:m.price,lineTotal(j,l).toFixed(2),sv?sv.kwh.toFixed(0):'',sv?sv.thm.toFixed(1):'',sv?sv.ref:'',m.custom?l.desc:'',m.custom?l.src:'',fin?(l.add?'added':l.qp):'',l.nr||'',l.cr||'',l.ov?l.ov.price:'',l.ov?l.ov.reason:'',aleetProduct(j,l),j.status,aleetType(j)].map(q).join(',')}).concat((j.mi||[]).map(t=>[j.v.pid,fin?'Final':'Planned',j.v.cname,allyName(j,t.al||'P'),'MILEAGE','High-mileage travel: '+(t.note||''),'Mileage','',t.trips,'trip(s)','',tripPay(t).toFixed(2),'','','',`${t.date} · ${t.miles} mi one way · ${t.ppl} people`,'','','','','','','Authorized Measure · Other - Line Description: MILEAGE',j.status,aleetType(j)].map(q).join(',')))).join('\n')}
-function recordCsv(j){j=PJ(j);const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';const R=[['Section','Item','Value']];const st=id=>STEPS.find(s=>s.id===id)?.t||id;
- FIELDS.forEach(f=>{if(f.t==='calc')return;if(f.t==='photo'){const n=(j.p[f.id]||[]).length;if(n)R.push([st(f.step),f.l,n+' photo(s)']);return}const v=j.v[f.id];if(!has(v))return;R.push([st(f.step),f.l,Array.isArray(v)?v.join('; '):v])});
+function recordCsv(j){j=PJ(j);const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';const R=[['Section','Item','Value']];const st=id=>BSTEP(id)?.t||STEPS.find(s=>s.id===id)?.t||'Added questions',ALLF=new Map([...FIELDS,...FHID].map(f=>[f.id,f]));[...[...BFLD.keys()].map(k=>ALLF.get(k)),...[...ALLF.values()].filter(f=>f.own)].filter(Boolean).forEach(f0=>{const f={...f0,l:f0.bl||f0.l,step:f0.bs||f0.step};if(f.t==='calc')return;if(f.t==='photo'){const n=(j.p[f.id]||[]).length;if(n)R.push([st(f.step),f.l,n+' photo(s)']);return}const v=j.v[f.id];if(!has(v))return;R.push([st(f.step),f.l,Array.isArray(v)?v.join('; '):v])});
  ['ppi','ppf'].forEach(k=>Object.entries(j.v[k]||{}).forEach(([r,x])=>R.push(['Pressure pan',(k==='ppi'?'Initial':'Final')+' register '+r,x+' Pa'])));
  (j.v.apps||[]).forEach(a=>R.push(['Combustion safety',a.type||'Appliance',`${a.vent||''} · spillage ${a.sp==='P'?'pass':a.sp==='F'?'fail':'—'} · CO ${a.co||'—'} ppm · O2 ${a.o2||'—'}% · ${(appRes(a)||['',''])[1]}`]));
  (j.v.fans||[]).forEach(f=>R.push(['Ventilation 62.2',f.loc,`pre ${f.cfm||'—'} CFM · post ${f.post||'—'} CFM · window ${f.win?'yes':'no'}`]));
  const SV=sav(j);(j.scope||[]).forEach((l,i)=>{const sv=lineSav(SV,l,i);R.push(['Scope',l.code+' · '+lineName(l),`${l.q} ${MC[l.code].custom?l.unit||'':MC[l.code].unit} · ${D.CAT[lineCat(l)]} · ${money(lineTotal(j,l))}${sv?` · ${fx(sv.kwh)} kWh · ${fx(sv.thm,1)} therms`:''}`])});
  R.push(['Review','Phase',j._ph==='final'?'Final (as installed)':'Planned']);if(j.resAt)R.push(['Review','Reservation submitted',j.resAt+' · '+(j.resPy||'')]);
- if(ally2On(j))R.push(['Job','Additional ally',`${allyName(j,'S')} · ${j.v.ally2role} · ${j.v.ally2scope||''}`],...WHOS.filter(s=>j._ph==='final'||s!=='install').map(s=>['Done by',STEPS.find(x=>x.id===s).t,`${allyName(j,whoOf(j,s))} (${whoRole(j,whoOf(j,s))})`]));
+ if(ally2On(j))R.push(['Job','Additional ally',`${allyName(j,'S')} · ${j.v.ally2role} · ${j.v.ally2scope||''}`],...WHOS.filter(s=>j._ph==='final'||s!=='install').map(s=>['Done by',BSTEP(s).t,`${allyName(j,whoOf(j,s))} (${whoRole(j,whoOf(j,s))})`]));
  if(j.v.kit==='Yes')D.DIMS.forEach(([k,l,b0])=>{const x=(j.v.dims||{})[k]||{};const b=has(x.b)?x.b:b0;if(num(b)>0||has(x.i))R.push(['DIMs kit',l,`${has(x.i)?x.i:"—"} of ${b} installed${x.r?' · '+x.r:''}${x.n?' · '+x.n:''}`])});
  Object.entries(j.eq||{}).forEach(([c,e])=>R.push(['Installed equipment',c,Object.entries(e).filter(([k,x])=>k[0]!=='_'&&has(x)).map(([k,x])=>(D.EQF[k]||[k])[0]+' '+x).join(' · ')]));
  if(has(j.v.post_co))R.push(['Post-work CST','Ambient CO / gas check / CAZ',`${j.v.post_co} ppm · ${j.v.post_gas||'—'} · ${j.v.caz_post||'—'} Pa`]);
@@ -1248,7 +1401,7 @@ async function summary(j){j=PJ(j);const lg=await toData(brand.logo);const v=j.v,
  <h2>Home</h2><table>${row('Sections / year / era',`${v.sections} · ${v.year} · ${v.era}`)}${row('Floor area / bedrooms',`${v.area} sq ft · ${v.beds}`)}${row('Heating',`${v.heat} ${v.hyear||''} ${v.hvent||''}`)}${row('Water heater',`${v.whfuel} · ${v.whvent||''} · HUD ${v.whhud}`)}${row('Belly',`${v.belly} · R-${v.bellyR}`)}${row('Attic',`R-${v.attR} · target R-${attTarget(j)}`)}</table>
  <h2>Diagnostics</h2><table>${row('Ambient CO / LEL',`${v.amb_co} ppm · ${v.lel}%`)}${row('CFM50 pre / final',`${v.cfm_pre} / ${v.cfm_post||'—'}`)}${row('Pressure pan initial',Object.entries(v.ppi||{}).map(([k,x])=>k+': '+x).join(', '))}${row('62.2 Qfan',r?fx(Math.max(0,r.qf),1)+' CFM':'—')}${(v.apps||[]).map(a=>row(a.type,(appRes(a)||['',''])[1])).join('')}</table>
  ${outcome(j)==='walk'?`<h2>Walk-away</h2><table>${row('Conditions',[...(v.walk||[]).filter(x=>!/^Other reason/.test(x)),v.walkother?'Other: '+v.walkother:'',v.walkunsafe?'Felt unsafe: '+v.walkunsafe:''].filter(Boolean).join('; '))}${row('What was seen / told',v.walknote||'')}${row('Status',v.walktype||'')}${v.walkfix?row('Needed before return',v.walkfix):''}${v.walkref?row('Referred to',v.walkref):''}${row('Customer informed',v.walkinformed||'')}</table>`:''}
- ${(()=>{const N=FIELDS.filter(f=>f.t==='ta'&&!/^walk/.test(f.id)&&has(v[f.id]));return N.length?`<h2>Notes</h2><table>${N.map(f=>row(f.l,v[f.id])).join('')}</table>`:''})()}
+ ${(()=>{const N=FIELDS.filter(f=>f.t==='ta'&&!/^walk/.test(f.id)&&has(v[f.id]));return N.length?`<h2>Notes</h2><table>${N.map(f=>row(f.l,v[f.id])).join('')}</table>`:''})()}${(()=>{const N=FIELDS.filter(f=>f.own&&f.t!=='ta'&&(f.t==='photo'?(j.p[f.id]||[]).length:has(v[f.id])));return N.length?`<h2>Added questions</h2><table>${N.map(f=>row(f.l,f.t==='photo'?`${j.p[f.id].length} photo(s)`:[].concat(v[f.id]).join('; '))).join('')}</table>`:''})()}
  <h2>Scope</h2><table><tr><th>Measure</th><td><b>Qty · category · total</b></td></tr>${(()=>{const SV=sav(j);return(j.scope||[]).map((l,i)=>{const sv=lineSav(SV,l,i);return row(lineName(l),`${l.q} ${MC[l.code].custom?l.unit||'':MC[l.code].unit} · ${D.CAT[lineCat(l)]} · ${money(lineTotal(j,l))}${sv?` · ${fx(sv.kwh)} kWh · ${fx(sv.thm,1)} therms (${sv.ref})`:''}`)}).join('')+(Object.keys(SV.lines).length?row('Estimated annual savings (IL TRM v15.0)',`${fx(Object.values(SV.lines).reduce((s,x)=>s+x.kwh,0))} kWh · ${fx(Object.values(SV.lines).reduce((s,x)=>s+x.thm,0),1)} therms`):'')})()}${row('Project estimate',money(tot))}</table></body></html>`}
 
 async function snapshotDoc(j){j=PJ(j);const v=j.v,lg=await toData(brand.logo),SV=sav(j),pr=progress(j),o=outcome(j),hd=holds(j),r=vent(j),rp=vent(j,true),L=j.scope||[],c1=brand.c1;
@@ -1424,7 +1577,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(d.fxskip!==undefined&&FX.on){FX.skip.add(FX.cur);fxGo(J());return}
  if(d.fxexit!==undefined){fxStop('Stopped. Everything still open is listed on Review');return}
  if(d.home!==undefined&&FX.on)fxStop();
- if(d.brand!==undefined)brandDlg();
+ if(d.brand!==undefined)editorOpen('look');
+ if(d.edlay!==undefined&&isAdmin)return editorOpen();
+ if(d.lact)return layAct(d.lact);
+ if(d.ptab!==undefined){posSave();S=d.ptab?{view:'page',id:d.ptab,step:'job'}:{view:'home',id:null,step:'job'};return render()}
  if(d.admin!==undefined&&isAdmin){ADM=null;S={view:'admin',id:null,step:'job'};render()}
  if(S.view==='admin'&&ADM){if(d.admact){const o=admGet(d.admact);o.active=o.active===false?true:false;render()}if(d.admas){ADM.as.mode=d.admas;render()}if(d.admmi){ADM.mile.mode=d.admmi;render()}if(d.admper){ADM.mile.per=d.admper==='Yes';render()}if(d.admsav){ADM.sav=d.admsav;render()}if(d.admpy27!==undefined){ADM.as={...ADM.as,...(NOTE.py27v||{})};ADM.py='PY2027';render();toast('PY2027 air sealing loaded — Save to apply')}if(d.admpy26!==undefined){ADM.as={...DEFCFG().as};ADM.py='PY2026';render();toast('PY2026 tiers loaded — Save to apply')}
   if(d.admadd!==undefined){const c=($('#n-code').value||'').trim().toUpperCase(),n=$('#n-name').value.trim(),pr=num($('#n-price').value);if(!/^[A-Z0-9-]{3,}$/.test(c)||MC[c]||(ADM.added||[]).some(a=>a.code===c))return toast('Enter a new, unique code');if(!n||!(pr>=0))return toast('Name and price required');(ADM.added=ADM.added||[]).push({code:c,name:n,cat:$('#n-cat').value,unit:$('#n-unit').value||'each',price:pr});render()}
@@ -1468,15 +1624,16 @@ addEventListener('claude:export',e=>{try{e.detail.setRows('#app',jobs.map(j=>({C
 /* ================= boot ================= */
 function cfgIn(c){if(!c||typeof c!=='object')return;CFG={...DEFCFG(),...c,as:{...DEFCFG().as,...(c.as||{})},mile:{...DEFCFG().mile,...(c.mile||{})}};applyCfg();try{localStorage.setItem('mhiaudit.cfg',JSON.stringify(CFG))}catch(e){}}
 (async()=>{try{const u=await window.claude?.use?.('user');if(u&&await u.isOwner()){isAdmin=true;if(S.view==='home')band()}}catch(e){}
- try{const db=await window.claude?.use?.('db');if(!db)return;dbh=db;db.doc('config/pricing').onSnapshot(s=>{if(s.exists){cfgIn(s.data());cfgSrc=s.src||HOST.shared}else cfgSrc='built-in defaults (nothing saved yet)';if(S.view!=='admin'){if(S.view==='home')band();else rerender()}},()=>{})}catch(e){}})();
-function start(d){d=d||{};if(!d.view){const a=LS.get('at',null);if(isObj(a)&&typeof a.view==='string'&&Date.now()-a.t<432e5&&['audit','qci'].includes(a.view)&&SID.includes(a.step))d={view:a.view,id:a.id,step:a.step,y:num(a.y)}}if(d.view)S={view:d.view,id:d.id,step:d.step||'job'};applyBrand();boot(d)}
-async function boot(d={}){await idbOpen();let k=await kvGet('jobs');if(k===KVERR){await idbOpen();k=await kvGet('jobs')}
+ try{const db=await window.claude?.use?.('db');if(!db)return;dbh=db;db.doc('config/pricing').onSnapshot(s=>{if(s.exists){cfgIn(s.data());cfgSrc=s.src||HOST.shared}else cfgSrc='built-in defaults (nothing saved yet)';if(S.view!=='admin'&&S.view!=='edit'){if(S.view==='home')band();else rerender()}},()=>{});
+  db.doc('config/layout').onSnapshot(s=>{if(s.exists)layIn(s.data());else if(!s.metadata?.fromCache)layIn(null);imgLoad()},()=>{})}catch(e){}})();
+function start(d){d=d||{};if(!d.view){const a=LS.get('at',null);if(isObj(a)&&typeof a.view==='string'&&Date.now()-a.t<432e5&&['audit','qci'].includes(a.view)&&SID.includes(a.step))d={view:a.view,id:a.id,step:a.step,y:num(a.y)}}if(d.view&&d.view!=='edit'&&d.id!=='~ed')S={view:d.view,id:d.id,step:d.step||'job'};else d={};applyBrand();{const L=LS.get('lay',null);if(isObj(L))layIn(L,1)}boot(d)}
+async function boot(d={}){await idbOpen();imgLoad();let k=await kvGet('jobs');if(k===KVERR){await idbOpen();k=await kvGet('jobs')}
  {const b=await kvGet('bin');if(Array.isArray(b))bin=b.filter(x=>x&&isObj(x.j)&&isObj(x.j.v)&&x.j.id)}
  readFail=(k===KVERR||(!idb&&LS.get('big',0)))&&!lsHad;
  if(k===KVERR);else if(Array.isArray(k)&&k.length){dbOk=true;const a=LS.get('ahead',0)?LS.get('jobs',null):null;if(Array.isArray(a)&&a.length){jobs=a;migrate();save()}else{jobs=k;migrate()}}
  else if(idb){dbOk=true;kvPut('jobs',jobs)}
- try{navigator.storage?.persisted?.().then(p=>{persisted=!!p})}catch(e){}if(d.view&&d.view!=='home'&&!jobs.some(j=>j.id===d.id))S={view:'home',id:null,step:'job'};render();goY(d.y);saveBar()}
-if(location.hostname==='localhost')window.__t={get bin(){return bin},worked,boxes,seenArea,keepSeen,nextStep,jobGroup,trackCsv,diffPaths,get S(){return S},isBlankMsg,render,go(id,step){S={view:'audit',id,step};render()},eqMem,eqSt,earlyPost,outcome,flush,backupAll,bkRead,bkAdd,cleanJob,migrate,issText,STEPS,CUSTOM,seed,phBad,zipBlob,rrSnap,changesCsv,qaFlags,csv,recordCsv,summary,snapshotDoc,qciDoc,J,issues,sav,PJ,milePay,tripPay,qiOk,progress,get CFG(){return CFG},get jobs(){return jobs}};
+ try{navigator.storage?.persisted?.().then(p=>{persisted=!!p})}catch(e){}if(d.view&&d.view!=='home'&&!(d.view==='page'&&LAY)&&!jobs.some(j=>j.id===d.id))S={view:'home',id:null,step:'job'};render();goY(d.y);saveBar()}
+if(location.hostname==='localhost')window.__t={get bin(){return bin},worked,boxes,seenArea,keepSeen,nextStep,jobGroup,trackCsv,diffPaths,get S(){return S},isBlankMsg,render,go(id,step){S={view:'audit',id,step};render()},eqMem,eqSt,earlyPost,outcome,flush,backupAll,bkRead,bkAdd,cleanJob,migrate,issText,STEPS,CUSTOM,seed,phBad,zipBlob,rrSnap,changesCsv,qaFlags,csv,recordCsv,summary,snapshotDoc,qciDoc,J,issues,sav,PJ,milePay,tripPay,qiOk,progress,get CFG(){return CFG},get jobs(){return jobs},SID,FIELDS,get FHID(){return FHID},BSTEPS,BFLD,BSEC,layNorm,layUse,layIn,noPlace,layHide,layReq,secLock,blkHTML,chData,inkOn,ratio,editorOpen,get EDT(){return EDT},get LAY(){return LAY},get LIVE(){return LIVE},get brand(){return brand},get db(){return dbh},set db(v){dbh=v},IMGS};
 moveInit();
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }

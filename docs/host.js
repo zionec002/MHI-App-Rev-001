@@ -70,9 +70,13 @@ const tell = async p => { const L = get(localKey(p), null), s = L ? {} : await s
 const db = {doc: p => ({
   onSnapshot: f => { (watchers[p] = watchers[p] || []).push(f); tell(p); return () => { watchers[p] = watchers[p].filter(x => x !== f) } },
   get: async () => { const L = get(localKey(p), null), c = L || ((await siteConfig()) || {})[p]; return {exists: isObj(c), data: () => c} },
-  set: async v => { if (/^pricelog\//.test(p)) { const l = get('host.log', []); l.unshift(v); set('host.log', l.slice(0, 50)); return } if (!set(localKey(p), v)) throw new Error('full') }
+  set: async v => { if (/^pricelog\//.test(p)) { const l = get('host.log', []); l.unshift(v); set('host.log', l.slice(0, 50)); return } if (!set(localKey(p), v)) throw new Error('full'); if (p === 'config/layout') tidyPics() }
 })};
-const DOCS = ['config/pricing', 'config/layout'];
+const DOCS = ['config/pricing', 'config/layout'], isPic = p => /^config\/m_[a-z0-9]{1,24}$/.test(p);
+// everything saved here as this iPad's own settings: prices, the layout, its earlier versions and its pictures
+const localAll = () => Object.keys(localStorage).filter(k => k.startsWith('mhiaudit.host.config/')).map(k => k.slice(14));
+const picsIn = o => new Set(JSON.stringify(o || '').match(/\bm_[a-z0-9]{1,24}\b/g) || []);
+const tidyPics = () => { const L = localAll(), used = new Set(L.filter(p => !isPic(p)).flatMap(p => [...picsIn(get(localKey(p), null))])); L.filter(p => isPic(p) && !used.has(p.slice(7))).forEach(p => set(localKey(p), null)) };
 const localDocs = () => DOCS.filter(p => get(localKey(p), null));
 
 const isOwner = () => get('settingsOn', false) === true;
@@ -138,12 +142,15 @@ HOST.loadPack = async f => {
   if (p.brand) { const b = get('brand2', null); if (b) { ['logo','mark','implLogo'].forEach(k => { if (p.brand[k]) b[k] = p.brand[k] }); set('brand2', b) } }
   if (app) await app.flush(); location.reload(); return true;
 };
-HOST.settingsFile = async () => { const s = (await siteConfig()) || {}, o = {}; DOCS.forEach(p => { const v = get(localKey(p), null) || s[p]; if (isObj(v)) o[p] = v }); if (!o['config/pricing'] && app) o['config/pricing'] = app.cfg(); return JSON.stringify(o, null, 1) };
+HOST.settingsFile = async () => { const s = (await siteConfig()) || {}, o = {}; DOCS.forEach(p => { const v = get(localKey(p), null) || s[p]; if (isObj(v)) o[p] = v }); picsIn(o['config/layout']).forEach(i => { const p = 'config/' + i, v = get(localKey(p), null) || s[p]; if (isObj(v)) o[p] = v }); if (!o['config/pricing'] && app) o['config/pricing'] = app.cfg(); return JSON.stringify(o, null, 1) };
 HOST.loadSettings = async f => {
-  let c = null; try { if (f && f.size < 4e6) c = JSON.parse(await text(f)) } catch (e) {}
+  let c = null; try { if (f && f.size < 8e6) c = JSON.parse(await text(f)) } catch (e) {}
   const P = isObj(c) ? c['config/pricing'] : null, ok = isObj(c) && DOCS.some(p => isObj(c[p])) && (!P || (isObj(P.prices) && Object.values(P.prices).every(x => isObj(x) && (x.price === undefined || Number.isFinite(Number(x.price)))) && (P.added === undefined || Array.isArray(P.added))));
   if (!ok) { toast('That isn’t a settings file'); return false }
-  DOCS.forEach(p => { if (isObj(c[p])) set(localKey(p), c[p]) }); if (app) await app.flush(); location.reload(); return true;
+  localAll().filter(p => isPic(p) || /\/h_\d+$/.test(p)).forEach(p => { if (isObj(c['config/layout'])) set(localKey(p), null) });
+  const put = [...DOCS, ...[...picsIn(c['config/layout'])].map(i => 'config/' + i)].filter(p => isObj(c[p])).map(p => set(localKey(p), c[p]));
+  if (put.includes(false)) { toast('This iPad has no room for these settings'); return false }
+  if (app) await app.flush(); location.reload(); return true;
 };
 document.addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -151,6 +158,6 @@ document.addEventListener('click', async e => {
   if (d.hostowner !== undefined) { const v = !isOwner(); set('settingsOn', v); app.setAdmin(v); const a = $('#about'); if (a) a.open = true; return toast(v ? 'Program settings are at the top of Home' : 'Program settings are hidden') }
   if (d.hostcfgsave !== undefined) { try { await askSave('config.json', new Blob([await HOST.settingsFile()], {type: 'application/json'})) } catch (x) {} return }
   if (d.hostcfgload !== undefined) return void HOST.loadSettings(await pick('.json,application/json'));
-  if (d.hostcfgclear !== undefined) { DOCS.forEach(p => set(localKey(p), null)); set('cfg', null); if (app) await app.flush(); location.reload() }
+  if (d.hostcfgclear !== undefined) { localAll().forEach(p => set(localKey(p), null)); set('cfg', null); set('lay', null); if (app) await app.flush(); location.reload() }
 });
 })();
