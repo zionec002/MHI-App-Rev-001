@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {IPad, sleep} from './ipad.mjs';
-const PNG = 'data:image/png;base64,iVBORw0KGgo=', YEAR = new Date().getFullYear(), COPY = new RegExp('© 2026' + (YEAR > 2026 ? ' to ' + YEAR : '') + ' Audit Go');
+const PNG = 'data:image/png;base64,iVBORw0KGgo=', YEAR = new Date().getFullYear(), COPY = new RegExp('© 2026' + (YEAR > 2026 ? '-' + YEAR : '') + ' Audit Go\\. All rights reserved\\.');
 const clean = d => assert.deepEqual(d.errs, []);
 const mode = async (d, m) => { for (let i = 0; i < 160 && d.w.MHIGATE.mode !== m; i++) await sleep(25); assert.equal(d.w.MHIGATE.mode, m) };
 

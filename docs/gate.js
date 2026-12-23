@@ -1,6 +1,6 @@
-// The app's name, whose name is on the copyright line, and the first year. Change them here, and everything follows.
-window.APPB={name:'Audit Go',owner:'Audit Go',year:2026};
-window.APPC=o=>{const y=new Date().getFullYear(),f=window.APPB.year;return`© ${y>f?f+' to '+y:f} ${o||window.APPB.owner}`};
+// The app's name, whose name is on the copyright line, the name after "Powered by", and the first year. Change them here, and everything follows.
+window.APPB={name:'Audit Go',owner:'Audit Go',by:'Audit Go',year:2026};
+window.APPC=o=>{const y=new Date().getFullYear(),f=window.APPB.year;return`© ${y>f?f+'-'+y:f} ${String(o||window.APPB.owner).replace(/\.$/,'')}. All rights reserved.`};
 // The app's own drawings: a home by day or by night, in two layers so the home is always whole and in the middle, and the app's mark.
 window.MHIART=(()=>{let n=0;
 const DAY={sky:['#8fcbe6','#d7eee9','#fff0cf'],h1:'#a9d29a',h2:'#6fb368',tr:['#3f8f48','#357f40','#4c9b52'],tk:'#6d4c33',lawn:'#2f7d2b',roof:'#4a5568',side:'#f7f3ea',ln:'#e4ddcd',sk:'#b9b3a4',skl:'#9f998a',fr:'#fff',gl:'#ffd98a',door:'#26378a',dg:'#cfe0f5',st:'#d9d2c2',rl:'#8b8577',walk:'#e9dcb9'};
@@ -18,7 +18,35 @@ ${tree(170,392,1.15,C.tr[0],C.tk)}${tree(258,398,.8,C.tr[2],C.tk)}${tree(1010,39
 ${night?[415,501,732,826].map(x=>`<ellipse cx="${x}" cy="346" rx="74" ry="58" fill="url(#${i}g)"/>`).join(''):''}${win(C,384)}${win(C,470)}${win(C,690,84)}${win(C,800,52)}<rect x="582" y="312" width="58" height="90" rx="3" fill="${C.door}"/><rect x="592" y="322" width="38" height="28" rx="2" fill="${C.dg}"/><circle cx="630" cy="364" r="3.5" fill="#ffd66b"/>
 <path d="M566 426v-12h90v12zM556 440v-14h110v14z" fill="${C.st}"/><path d="M566 414v-36M656 414v-36M560 378h16M646 378h16" stroke="${C.rl}" stroke-width="5" stroke-linecap="round"/></svg>`};
 const mark='<svg viewBox="0 0 96 96" aria-hidden="true" focusable="false"><rect width="96" height="96" rx="24" fill="var(--brand)"/><g transform="translate(-4 .5)" fill="none" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"><path d="M62 72H26a4 4 0 0 1-4-4V46L46 25l12 10.5" stroke="#fff"/><path d="m38 53 11 11 27-31" stroke="#ffd66b"/></g></svg>';
-return k=>k==='mark'?mark:scene(k==='night')})();
+return k=>k==='mark'?mark:k==='both'?`<div class="sc n">${scene(true)}</div><div class="sc w"></div><div class="sc d">${scene(false)}</div>`:scene(k==='night')})();
+// A logo saved with a clear background can be painted on black by some iPads. So every logo is shown from a copy with a plain white background,
+// worked out here from the picture's own dots. The logo itself is not changed, and the file it came from is kept as it was.
+window.MHIWHITE=(()=>{'use strict';
+const K='mhiaudit.wl',mem={},wait={},fn=[];let kept={};try{kept=JSON.parse(localStorage.getItem(K)||'{}')||{}}catch(e){}
+const key=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)+'.'+s.length.toString(36)};
+const need=s=>typeof s==='string'&&s.startsWith('data:image/png;base64,')&&typeof DecompressionStream!=='undefined'&&typeof CompressionStream!=='undefined';
+const keep=(k,v)=>{mem[k]=v;kept={...Object.fromEntries(Object.entries(kept).filter(([x])=>x!==k).slice(-5)),[k]:v};try{localStorage.setItem(K,JSON.stringify(kept))}catch(e){}};
+const pass=async(u,s,max)=>{const w=s.writable.getWriter(),r=s.readable.getReader(),out=[];let n=0;w.write(u).catch(()=>{});w.close().catch(()=>{});for(;;){const {done,value}=await r.read();if(done)break;n+=value.length;if(n>max)throw 0;out.push(value)}const o=new Uint8Array(n);let p=0;for(const c of out){o.set(c,p);p+=c.length}return o};
+const crcT=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^n>>>1:n>>>1;return n>>>0});
+const chunk=(t,d)=>{const o=new Uint8Array(d.length+12),v=new DataView(o.buffer);v.setUint32(0,d.length);for(let i=0;i<4;i++)o[4+i]=t.charCodeAt(i);o.set(d,8);let c=~0;for(let i=4;i<d.length+8;i++)c=crcT[(c^o[i])&255]^c>>>8;v.setUint32(d.length+8,~c>>>0);return o};
+// '' when the picture has no clear parts, or is of a kind this doesn't read
+async function flat(src){const s=atob(src.slice(22)),u=Uint8Array.from(s,c=>c.charCodeAt(0)),v=new DataView(u.buffer);if(u.length<45||u[0]!==137||u[1]!==80)return'';
+ const w=v.getUint32(16),h=v.getUint32(20),bits=u[24],type=u[25];if(!w||!h||w*h>4e6||bits!==8||u[28]||![3,4,6].includes(type))return'';
+ let p=8,pal=null,tr=null;const id=[];while(p+12<=u.length){const n=v.getUint32(p),t=s.slice(p+4,p+8),d=u.subarray(p+8,p+8+n);if(t==='IDAT')id.push(d);if(t==='PLTE')pal=d;if(t==='tRNS')tr=d;if(t==='IEND')break;p+=n+12}
+ if(type===3&&(!pal||!tr))return'';
+ const B={3:1,4:2,6:4}[type],W=w*B,all=new Uint8Array(id.reduce((a,d)=>a+d.length,0));let q=0;for(const d of id){all.set(d,q);q+=d.length}
+ const raw=await pass(all,new DecompressionStream('deflate'),(W+1)*h);if(raw.length!==(W+1)*h)return'';
+ const px=new Uint8Array(W*h);for(let y=0;y<h;y++){const f=raw[y*(W+1)];for(let x=0;x<W;x++){const i=y*W+x,a=x>=B?px[i-B]:0,b=y?px[i-W]:0,c=x>=B&&y?px[i-W-B]:0;let e=0;if(f===1)e=a;else if(f===2)e=b;else if(f===3)e=a+b>>1;else if(f===4){const z=a+b-c,A=Math.abs(z-a),Q=Math.abs(z-b),C=Math.abs(z-c);e=A<=Q&&A<=C?a:Q<=C?b:c}px[i]=raw[y*(W+1)+1+x]+e}}
+ const out=new Uint8Array((w*3+1)*h);let clear=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*W+x*B,o=y*(w*3+1)+1+x*3;let r,g,b,a;if(type===6){r=px[i];g=px[i+1];b=px[i+2];a=px[i+3]}else if(type===4){r=g=b=px[i];a=px[i+1]}else{const n=px[i];r=pal[n*3];g=pal[n*3+1];b=pal[n*3+2];a=n<tr.length?tr[n]:255}if(a<255)clear++;const m=c=>Math.round((c*a+255*(255-a))/255);out[o]=m(r);out[o+1]=m(g);out[o+2]=m(b)}
+ if(!clear)return'';
+ const hd=new Uint8Array(13),hv=new DataView(hd.buffer);hv.setUint32(0,w);hv.setUint32(4,h);hd[8]=8;hd[9]=2;
+ let t='';for(const c of [Uint8Array.of(137,80,78,71,13,10,26,10),chunk('IHDR',hd),chunk('IDAT',await pass(out,new CompressionStream('deflate'),4e7)),chunk('IEND',new Uint8Array(0))])for(let i=0;i<c.length;i+=8192)t+=String.fromCharCode(...c.subarray(i,i+8192));
+ return'data:image/png;base64,'+btoa(t)}
+const get=(s,k)=>{const v=mem[k]??kept[k];return v===undefined?null:v&&typeof v==='string'&&/^data:image\/png;base64,/.test(v)?v:s};
+// the copy, straight away when it is known. null means it is still being made, and on() is called when it is ready
+const W=s=>{if(!s||!need(s))return s||'';const k=key(s),v=get(s,k);if(v)return v;W.p(s);return null};
+W.p=s=>{if(!s||!need(s))return Promise.resolve(s||'');const k=key(s),v=get(s,k);if(v)return Promise.resolve(v);return wait[k]??=flat(s).catch(()=>'').then(d=>{keep(k,d);delete wait[k];setTimeout(()=>fn.forEach(f=>f()),0);return d||s})};
+W.on=f=>fn.push(f);return W})();
 // What shows before the app does: the loading screen, the passcode (only where the app has no sign-in of its own) and the welcome.
 // The app keeps running underneath, untouched, so an audit in progress is exactly where it was when this goes away.
 window.MHIGATE=(()=>{'use strict';
@@ -26,7 +54,7 @@ const $=s=>document.querySelector(s),nm=()=>app?.brand?.title||get('nm',null)?.t
 const get=(k,d)=>{try{const v=localStorage.getItem('mhiaudit.'+k);return v?JSON.parse(v):d}catch(e){return d}};
 const set=(k,v)=>{try{v==null?localStorage.removeItem('mhiaudit.'+k):localStorage.setItem('mhiaudit.'+k,JSON.stringify(v));return true}catch(e){return false}};
 const ses=(k,v)=>{try{if(v===undefined)return JSON.parse(sessionStorage.getItem('mhiaudit.'+k)||'null');sessionStorage.setItem('mhiaudit.'+k,JSON.stringify(v))}catch(e){}return null};
-const T={min:1100,slow:8000,fade:260,reset:6e5,free:5,waits:[30,60,120,300]},now=()=>Date.now();
+const T={min:1500,slow:8000,fade:260,flip:1300,reset:6e5,free:5,waits:[30,60,120,300]},now=()=>Date.now();
 const lockable=()=>!!window.MHIHOST?.lock&&!!window.crypto?.subtle;
 const code=()=>{const c=lockable()?get('gate',null):null;return c&&typeof c.s==='string'&&typeof c.h==='string'&&c.n>0?c:null};
 const fail=()=>{const f=get('gatef',null)||{};return{n:Number(f.n)||0,t:Number(f.t)||0,r:Number(f.r)||0}};
@@ -42,8 +70,9 @@ const TV='1',TERMS=()=>{const own=!!window.MHIHOST?.lock;return[
 ['As it is','The app comes as it is, with no warranty, and it can have mistakes. Check important numbers before you rely on them.'],
 ['Names and logos','Partner names and logos belong to their owners. Seeing them here doesn’t mean those companies endorse this app or answer for it.'],
 ['If the terms change','The app shows you the new ones and asks again.']]};
-const agreed=()=>{if(!TV)return{v:TV};const t=get('tou',null);return t&&typeof t==='object'&&t.v===TV?t:null};
-const G={on:true,mode:'load',T};let app=null,preview=false,after=null,typed='',first='',busy=false,tick=0,began=now(),hid=0,closing=0;
+const said={};
+const agreed=()=>{if(!TV)return{v:TV};const t=get('tou',null)||said.tou;return t&&typeof t==='object'&&t.v===TV?t:null};
+const G={on:true,mode:'load',T};let app=null,preview=false,after=null,modal=false,pb=null,typed='',first='',busy=false,tick=0,began=now(),hid=0,closing=0;
 const g=$('#gate');
 try{const L=get('look','');if(L==='light'||L==='dark')document.documentElement.dataset.look=L}catch(e){}
 /* ---- the passcode is never kept, only a salted check of it ---- */
@@ -54,14 +83,26 @@ G.check=async p=>{const c=code();if(!c)return true;try{return await mix(p,un64(c
 const waitLeft=()=>{const f=fail();if(f.n<T.free)return 0;const w=T.waits[Math.min(T.waits.length-1,f.n-T.free)]*1000;return Math.min(w,Math.max(0,f.t+w-now()))};
 const mmss=ms=>{const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 /* ---- the screen itself: a dialog on top of everything, so nothing under it can be tapped or read ---- */
-function cover(){clearTimeout(closing);G.on=true;setTimeout(tint,0);g.classList.remove('bye');const a=document.activeElement;if(a&&a!==document.body&&!g.contains(a))a.blur?.();try{if(g.open)g.close();g.showModal()}catch(e){g.setAttribute('open','')}}
-function gone(){clearInterval(tick);G.on=false;G.mode='';typed=first='';stamp();tint();const end=()=>{if(G.on)return;try{g.close()}catch(e){g.removeAttribute('open')}g.classList.remove('bye');g.innerHTML='';const f=after;after=null;f?.()};if(calm()||!g.animate)return end();g.classList.add('bye');clearTimeout(closing);closing=setTimeout(end,T.fade)}
+function cover(){clearTimeout(closing);G.on=true;setTimeout(tint,0);g.classList.remove('bye');frame();if(!modal&&G.mode!=='load')still(eff());const a=document.activeElement;if(a&&a!==document.body&&!g.contains(a))a.blur?.();if(modal&&g.open)return;try{if(g.open)g.close();g.showModal();modal=true}catch(e){g.setAttribute('open','')}}
+function gone(){clearInterval(tick);G.on=false;G.mode='';typed=first='';stamp();tint();const end=()=>{if(G.on)return;modal=false;try{g.close()}catch(e){g.removeAttribute('open')}g.classList.remove('bye');g.innerHTML='';const f=after;after=null;f?.()};if(calm()||!g.animate)return end();g.classList.add('bye');clearTimeout(closing);closing=setTimeout(end,T.fade)}
 const calm=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return true}};
+/* ---- the sky behind the opening screens: night or day, with the sun and the moon trading places. Nothing ever waits for it ---- */
+const eff=x=>(x===undefined?document.documentElement.dataset.look:x)||(()=>{try{return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){return'light'}})();
+const SKY=k=>k==='dark'?'night':'day';
+// the screen has a fixed frame, so the picture carries on while the words under it change
+function frame(){if(!$('#gbody'))g.innerHTML='<div class="gart skybox"></div><div id="gbody"></div><div id="gup"></div>';const a=g.querySelector('.gart');if(!a.firstChild)a.innerHTML=window.MHIART?.('both')||''}
+function sky(k){const s=SKY(k);if(g.dataset.sky===s)return;g.dataset.sky=s;const a=g.querySelector('.gart');if(a&&!calm()){a.classList.remove('turn');void a.offsetWidth;a.classList.add('turn')}[0,500,1000,1500].forEach(t=>setTimeout(tint,t))}
+function still(k){g.dataset.still='';g.dataset.sky=SKY(k);void g.offsetWidth;delete g.dataset.still}
+G.eff=eff;
+// light or dark was changed while the app is open: the same sky passes over once. A tap ends it, and what was tapped under it is not pressed
+G.flip=(was,then,md)=>{const go=()=>{then?.();tint()};document.getElementById('flip')?.end();const to=eff(md||'');if(calm()||to===was||G.on)return go();
+ const f=document.createElement('div');let did=0,over=0;f.id='flip';f.className='skybox';f.setAttribute('aria-hidden','true');f.dataset.sky=SKY(was);f.innerHTML=window.MHIART?.('both')||'';const mid=()=>{if(!did++)go()};f.end=()=>{if(over++)return;mid();f.remove()};
+ document.body.appendChild(f);f.addEventListener('click',e=>{e.stopPropagation();f.end()});void f.offsetWidth;f.classList.add('in');setTimeout(()=>{f.dataset.sky=SKY(to);f.classList.add('turn')},40);setTimeout(mid,240);setTimeout(()=>f.classList.add('out'),T.flip);setTimeout(f.end,T.flip+260)};
 g.addEventListener('cancel',e=>e.preventDefault());
 g.addEventListener('close',()=>{if(G.on&&!g.open)try{g.showModal()}catch(e){}});
 const upd=()=>G.waiting?'<button type="button" class="glink" data-hostupdate>Update to the new version</button>':'';
 G.upd=v=>{G.waiting=!!v;const s=$('#gup');if(s)s.innerHTML=upd()};
-const paint=(mode,h)=>{clearInterval(tick);G.mode=mode;g.className='g-'+mode;g.innerHTML=h+`<div id="gup">${upd()}</div>`;focusOn()};
+const paint=(mode,h)=>{clearInterval(tick);G.mode=mode;g.className='g-'+mode;frame();$('#gbody').innerHTML=h;$('#gup').innerHTML=upd();sky(eff());focusOn()};
 /* ---- passcode ---- */
 const pad=()=>`<div class="gdots" id="gdots" role="img" aria-label="No digits entered">${'<i></i>'.repeat(4)}</div><p class="gmsg" id="gmsg" role="status"></p><div class="gpad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" data-gk="${n}">${n}</button>`).join('')}<span></span><button type="button" data-gk="0">0</button><button type="button" class="x" data-gk="x" aria-label="Delete the last digit">⌫</button></div>`;
 const focusOn=()=>{g.tabIndex=-1;g.focus?.({preventScroll:true})};
@@ -91,30 +132,40 @@ function forgot(){const f=fail(),left=f.r?Math.max(0,Math.min(T.reset,f.r+T.rese
 G.termsHTML=()=>`<p class="gdraft">Draft for your company to review</p><dl class="gterms">${TERMS().map(([h,t])=>`<div><dt>${h}</dt><dd>${t}</dd></div>`).join('')}</dl>`;
 G.agreed=()=>agreed();
 function termsFace(){cover();paint('terms',`<div class="gin"><div class="gmark">${window.MHIART?.('mark')||''}</div><h1>Terms of use</h1><p class="gsub">Please read these before you start. You’re asked once on this device.</p>${G.termsHTML()}<p class="gcopy">${esc(copy())}</p><div class="gagree"><button type="button" class="gbig" data-gate="agree">I agree</button><p>If you don’t agree, close the app. Nothing saved here changes.</p></div></div>`);g.scrollTop=0}
+/* ---- light or dark: asked once, after the terms. A tap shows it at once, and Continue is ready the whole time ---- */
+const ICO={light:'<circle cx="12" cy="12" r="4.4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/>',dark:'<path d="M20 14.2A8.3 8.3 0 0 1 9.8 4a8.3 8.3 0 1 0 10.2 10.2z"/>','':'<rect x="5" y="2.8" width="14" height="18.4" rx="2.4"/><path d="M10.5 18.3h3"/>'};
+const lookBtns=()=>[['light','Light'],['dark','Dark'],['','Match the iPad']].map(([k,t])=>`<button type="button" data-gate="lk-${k||'auto'}" aria-pressed="${(get('look','')||'')===k}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICO[k]}</svg>${t}</button>`).join('');
+function lookFace(){cover();paint('look',`<div class="gin"><h1>Light or dark?</h1><p class="gsub">Pick how ${esc(nm())} looks. You’re asked once, and you can change it in Settings.</p><div class="glook" role="group" aria-label="Light or dark">${lookBtns()}</div><button type="button" class="gbig" data-gate="lookok">Continue</button></div>`)}
+function lookPick(k){if(G.mode!=='look')return;set('look',k);const d=document.documentElement;if(k)d.dataset.look=k;else delete d.dataset.look;app?.relook?.();g.querySelectorAll('.glook button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.gate==='lk-'+(k||'auto')));sky(eff())}
 /* ---- welcome: every time the app opens, one tap to pass ---- */
-function welcome(){if(!preview&&!agreed())return termsFace();if(G.skipWelcome){G.skipWelcome=false;return done()}const b=app?.brand||{},w=app?.where?.()||'';cover();
- paint('hello',`<div class="gart">${window.MHIART?.('night')||''}</div><div class="gin"><h1>${esc(b.wh||'Welcome to '+nm())}</h1><p class="gsub">${esc(b.wx||'Walk the home one step at a time. Every answer is saved as you go.')}</p>${w?`<p class="gwhere">${esc(w)}</p>`:''}<button type="button" class="gbig" data-gate="go">${w?'Back to my audit':'Continue'}</button><div class="gfoot">${w?'<button type="button" class="glink" data-gate="home">Go to Home</button>':''}</div>${G.plate(b)}<p class="gcopy">${esc(copy())}</p></div>`);setTimeout(()=>{if(G.mode==='hello')$('[data-gate=go]')?.focus?.({preventScroll:true})},60)}
+function welcome(){if(!preview&&!agreed())return termsFace();if(G.skipWelcome){G.skipWelcome=false;return done()}if(!preview&&!said.look&&!get('lookok',0))return lookFace();const b=app?.brand||{},w=app?.where?.()||'';cover();
+ paint('hello',`<div class="gin"><h1>${esc(b.wh||'Welcome to '+nm())}</h1><p class="gsub">${esc(b.wx||'Walk the home one section at a time. Every answer is saved as you go.')}</p>${w?`<p class="gwhere">${esc(w)}</p>`:''}<button type="button" class="gbig" data-gate="go">${w?'Back to my audit':'Continue'}</button><div class="gfoot">${w?'<button type="button" class="glink" data-gate="home">Go to Home</button>':''}</div>${G.plate(b)}${pwr()}<p class="gcopy">${esc(copy())}</p></div>`);setTimeout(()=>{if(G.mode==='hello')$('[data-gate=go]')?.focus?.({preventScroll:true})},60)}
 function done(home){const n=G.note;G.note='';if(home)app?.home?.();after=()=>{if(n)app?.toast?.(n)};gone()}
 G.preview=b=>{const was=app,w=G.on;if(w)return;app={...was,brand:b,where:()=>''};G.skipWelcome=false;preview=true;welcome();preview=false;app=was};
 G.name=nm;G.word=word;G.copy=copy;
 // the companies the app is used with, on one small light plate so their logos read the same on a dark screen
-G.plate=b=>{const l=[[b?.logo,'plogo'],[b?.mark,'pmark'],[b?.implLogo,'pimpl']].filter(x=>x[0]);return l.length?`<span class="plate" role="group" aria-label="Program partners">${l.map(([s,c])=>`<img class="${c}" src="${esc(s)}" alt="${esc(c==='plogo'?b.org||'':c==='pmark'?b.prog||'':b.impl||'')}">`).join('')}</span>`:''};
+const W=s=>window.MHIWHITE?window.MHIWHITE(s):s;
+G.plate=b=>{pb=b;const l=[[b?.logo,'plogo'],[b?.mark,'pmark'],[b?.implLogo,'pimpl']].filter(x=>x[0]).map(([s,c])=>[W(s),c]);if(l.some(x=>x[0]===null))return'<span class="plate" hidden></span>';return l.length?`<span class="plate" role="group" aria-label="Program partners">${l.map(([s,c])=>`<img class="${c}" src="${esc(s)}" alt="${esc(c==='plogo'?b.org||'':c==='pmark'?b.prog||'':b.impl||'')}">`).join('')}</span>`:''};
+window.MHIWHITE?.on(()=>{if(pb)for(const p of document.querySelectorAll('.plate'))p.outerHTML=G.plate(pb)});
+// the small "Powered by" badge, and the foot of the main screens
+const pwr=()=>`<p class="pwr">${window.MHIART?.('mark')||''}<span>Powered by <b>${esc(window.APPB.by||window.APPB.name)}</b></span></p>`;
+G.foot=()=>`${pwr()}<p class="gcopy">${esc(copy())}</p>`;
 /* ---- opening, and coming back ---- */
 const stamp=()=>ses('seen',{t:now()});
 // a: {brand, where(), inJob(), home(), redraw(), toast(), skip}
 G.ready=a=>{app=a;if(a.brand)remember(a.brand);const s=ses('seen'),again=!!s;if(a.skip){stamp();return gone()}
  // the iPad reloaded the page by itself in the middle of an audit: go straight back to it
  if(again&&a.inJob())G.skipWelcome=true;const c=code(),fresh=c&&!(again&&now()-s.t<c.min*6e4);
- setTimeout(()=>{if(c&&fresh)return lockFace();if(!c&&lockable()&&!get('gateno',0))return newFace('first');welcome()},Math.max(0,T.min-(now()-began)))};
+ const go=()=>{if(!G.next1)return;G.next1=null;if(c&&fresh)return lockFace();if(!c&&lockable()&&!get('gateno',0))return newFace('first');welcome()};G.next1=go;setTimeout(go,Math.max(0,(calm()?Math.min(T.min,600):T.min)-(now()-began)))};
 const remember=b=>{set('nm',b.title||b.own?{t:b.title||'',o:b.own||''}:null);const p=get('pack',null)?.brand||{},l={};['logo','mark','implLogo'].forEach(k=>{const x=b[k];if(x)l[k]=x===p[k]?'pack':x.length<200?x:''});set('pl',l);loadPlate()};
 G.brand=b=>{if(app)app.brand=b;remember(b);tint()};
 // the partner logos on the loading screen: the ones this device showed last time, straight away
-const loadPlate=()=>{if(G.mode!=='load')return;const b=app?.brand||(()=>{const l=get('pl',null);if(!l)return null;const p=get('pack',null)?.brand||{},o={};['logo','mark','implLogo'].forEach(k=>{o[k]=l[k]==='pack'?p[k]:l[k]});return{...p,...o}})();const h=b?G.plate(b):'',c=g.querySelector('.gcopy');g.querySelector('.plate')?.remove();if(h&&c)c.insertAdjacentHTML('beforebegin',h)};
+const loadPlate=()=>{if(G.mode!=='load')return;const b=app?.brand||(()=>{const l=get('pl',null);if(!l)return null;const p=get('pack',null)?.brand||{},o={};['logo','mark','implLogo'].forEach(k=>{o[k]=l[k]==='pack'?p[k]:l[k]});return{...p,...o}})();const h=b?G.plate(b):'',c=g.querySelector('.pwr');g.querySelector('.plate')?.remove();if(h&&c)c.insertAdjacentHTML('beforebegin',h)};
 // the strip above the app follows the page, or the dark opening screens
 const tint=()=>{const m=$('meta[name="theme-color"]');if(!m)return;try{const c=getComputedStyle(G.on?g:document.body).backgroundColor;if(/^rgb/.test(c)&&!/, 0\)$/.test(c))m.content=c}catch(e){}};
 try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>setTimeout(tint,50))}catch(e){}
 // back after a while: the passcode, and the welcome too unless an audit is open
-G.back=away=>{const c=code(),min=c?.min||5;if(!app||away<min*6e4||G.mode==='terms'&&!c)return;if(G.on){if(c&&(G.mode==='hello'||G.mode==='terms'||G.next||G.mode==='new')){G.next=null;after=null;G.skipWelcome=!!app.inJob();lockFace()}return}G.skipWelcome=!!app.inJob();if(c)return lockFace();if(!G.skipWelcome)return welcome();G.skipWelcome=false};
+G.back=away=>{const c=code(),min=c?.min||5;if(!app||away<min*6e4||G.mode==='terms'&&!c)return;if(G.on){if(c&&(G.mode==='hello'||G.mode==='terms'||G.mode==='look'||G.next||G.mode==='new')){G.next=null;after=null;G.skipWelcome=!!app.inJob();lockFace()}return}G.skipWelcome=!!app.inJob();if(c)return lockFace();if(!G.skipWelcome)return welcome();G.skipWelcome=false};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=now();if(!G.on)stamp()}else if(hid){const a=now()-hid;hid=0;G.back(a)}});
 addEventListener('pagehide',()=>{if(!G.on)stamp()});
 /* ---- the lock part of Settings ---- */
@@ -124,13 +175,17 @@ G.off=()=>{set('gate',null);set('gatef',null);set('gateno',1)};
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-gate],[data-gk],[data-gmin]');if(!b||b.disabled)return;const d=b.dataset;
  if(d.gk!==undefined)return key(d.gk);
  if(d.gmin){const c=get('gate',null);if(c){set('gate',{...c,min:+d.gmin});app?.redraw?.()}return}
- const k=d.gate;if(k==='go')return done();if(k==='agree'){if(G.mode!=='terms')return;set('tou',{v:TV,at:now()});return welcome()}if(k==='home')return done(1);if(k==='set')return newFace(G.on?'first':'me');if(k==='nocode'){set('gateno',1);return welcome()}
+ const k=d.gate;if(k==='go')return done();if(k==='agree'){if(G.mode!=='terms')return;said.tou={v:TV,at:now()};set('tou',said.tou);return welcome()}if(/^lk-/.test(k))return lookPick(k==='lk-auto'?'':k.slice(3));if(k==='lookok'){if(G.mode!=='look')return;said.look=1;set('lookok',1);app?.redraw?.();return welcome()}if(k==='home')return done(1);if(k==='set')return newFace(G.on?'first':'me');if(k==='nocode'){set('gateno',1);return welcome()}
  if(k==='cancel'){if(G.why==='reset'){G.off();return welcome()}G.next=null;after=null;return gone()}
  if(k==='forgot')return forgot();if(k==='back'){if(fail().r)set('gatef',{...fail(),r:0});return lockFace()}if(k==='startreset'){set('gatef',{...fail(),r:now()});return forgot()}
  if(k==='newcode'){const f=fail();if(!f.r||f.r+T.reset>now())return forgot();set('gate',null);set('gatef',null);G.note='The passcode was reset on this iPad';return newFace('reset')}
  if(k==='change'||k==='off'){G.next=k==='change'?()=>newFace('me'):()=>{G.off();after=()=>{app?.redraw?.();app?.toast?.('Passcode turned off')};gone()};lockFace();const f=$('.gfoot');if(f)f.innerHTML='<button type="button" class="glink" data-gate="cancel">Cancel</button>';return}});
-document.addEventListener('keydown',e=>{if(!G.on)return;if(e.key==='Escape')e.preventDefault();if(e.metaKey||e.ctrlKey||e.altKey)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('x')});
-{const a=$('#gate .gart'),m=$('#gate .gmark');if(a)a.innerHTML=window.MHIART?.('night')||'';if(m)m.innerHTML=window.MHIART?.('mark')||'';const h=$('#gate h1'),c=$('#gate .gcopy');if(h)h.innerHTML=word();if(c)c.textContent=copy();loadPlate()}
-cover();setTimeout(()=>{const m=$('#gload');if(G.mode==='load'&&m)m.textContent='Still opening. If this stays here, close the app and open it again.'},T.slow);
+// a tap on the loading screen goes on as soon as the app is ready
+g.addEventListener('click',()=>{if(G.mode==='load')G.next1?.()});
+// the ring around a button is for people using a keyboard: it shows from the first key press, and a touch puts it away
+addEventListener('keydown',()=>{document.documentElement.dataset.kb=''},true);addEventListener('pointerdown',()=>{delete document.documentElement.dataset.kb},true);
+document.addEventListener('keydown',e=>{const f=document.getElementById('flip');if(f&&e.key==='Escape')f.end();if(!G.on)return;if(e.key==='Escape')e.preventDefault();if(e.metaKey||e.ctrlKey||e.altKey)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('x')});
+{const m=$('#gate .gmark'),p=$('#gate .pwr');frame();if(p)p.outerHTML=pwr();if(m)m.innerHTML=window.MHIART?.('mark')||'';const h=$('#gate h1'),c=$('#gate .gcopy');if(h)h.innerHTML=word();if(c)c.textContent=copy();loadPlate()}
+cover();if(calm())still(eff());else setTimeout(()=>{if(G.mode==='load')sky('light')},80);setTimeout(()=>{const m=$('#gload');if(G.mode==='load'&&m)m.textContent='Still opening. If this stays here, close the app and open it again.'},T.slow);
 Object.defineProperties(G,{code:{get:code},fail:{get:fail},waitLeft:{get:waitLeft},lockable:{get:lockable}});
 return G})();
