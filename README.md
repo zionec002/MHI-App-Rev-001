@@ -1,6 +1,6 @@
-# MHI field audit
+# Audit Go
 
-A step by step field audit app for mobile homes, made for an iPad. It is a plain web app: no server, no account, no build step. Audits, photos and signatures are saved on the iPad and nothing is sent anywhere unless someone saves or shares a file.
+Audit Go is a step by step field audit app for mobile homes, made for an iPad. It is a plain web app: no server, no account, no build step. Audits, photos and signatures are saved on the iPad and nothing is sent anywhere unless someone saves or shares a file.
 
 It is a prototype. Use made-up customers only until the program says otherwise.
 

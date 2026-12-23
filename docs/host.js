@@ -85,10 +85,12 @@ if (!window.claude) window.claude = {use: async n => n === 'downloads' ? downloa
 /* ---------- Home Screen, signal and updates ---------- */
 const onHome = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 let ready = false, waiting = null;
+const upH = () => { const b = $('#upbar'); document.documentElement.style.setProperty('--uph', b ? b.offsetHeight + 'px' : '0px') };
+addEventListener('resize', upH);
 function updateBar() {
-  if (window.MHIGATE) window.MHIGATE.upd(!!waiting); let b = $('#upbar'); if (!waiting) { if (b) b.remove(); return }
-  if (!b) { b = document.createElement('div'); b.id = 'upbar'; b.setAttribute('role', 'status'); document.body.insertBefore(b, $('#app')) }
-  b.innerHTML = '<div class="in"><span>A new version of the app is ready. Your audits stay as they are.</span><button type="button" data-hostupdate>Update now</button></div>';
+  if (window.MHIGATE) window.MHIGATE.upd(!!waiting); let b = $('#upbar'); if (!waiting) { if (b) b.remove(); upH(); return }
+  if (!b) { b = document.createElement('div'); b.id = 'upbar'; b.setAttribute('role', 'status'); document.body.insertBefore(b, $('.band')) }
+  b.innerHTML = '<div class="in"><span>A new version of the app is ready. Your audits stay as they are.</span><button type="button" data-hostupdate>Update now</button></div>'; upH();
 }
 if ('serviceWorker' in navigator) {
   let had = !!navigator.serviceWorker.controller, going = false;
@@ -109,7 +111,7 @@ if ('serviceWorker' in navigator) {
 /* ---------- what the app shows only in this version ---------- */
 const HOST = window.MHIHOST = {
   lock: true, // this version has no sign-in, so it offers a passcode (gate.js)
-  page: 'the field audit app',
+  page: 'the audit app',
   shared: 'this iPad only',
   saved: 'Pricing saved on this iPad',
   nofile: 'This iPad could not save the file. Try again.',

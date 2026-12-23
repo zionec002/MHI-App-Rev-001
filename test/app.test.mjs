@@ -33,7 +33,7 @@ test('saving goes through the iPad share sheet; cancelling says so and saves not
   d.cancelShare = false; await d.tap('#host-save', 100); assert.match(d.saved[0].name, /\.csv$/); assert(!d.$('#hostdlg').open); clean(d); await d.close();
 });
 test('a backup made on one iPad opens on another', async () => {
-  const d = await new IPad().open(); await d.tap('[data-new]'); await d.type('[data-f="cname"]', 'Move Me'); await sleep(500); await d.tap('[data-home]'); await sleep(200); await d.tap('[data-backup]'); const f = await d.take(900); assert.match(f.name, /^MHI-backup_.*\.zip$/); clean(d);
+  const d = await new IPad().open(); await d.tap('[data-new]'); await d.type('[data-f="cname"]', 'Move Me'); await sleep(500); await d.tap('[data-home]'); await sleep(200); await d.tap('[data-backup]'); const f = await d.take(900); assert.match(f.name, /^Audit-Go-backup_.*\.zip$/); clean(d);
   const e = await new IPad().open(); await e.tap('[data-openbk]'); const inp = e.$('#bkfile'); Object.defineProperty(inp, 'files', {value: [e.file(new Uint8Array(f.buf), 'b.zip', 'application/zip')], configurable: true}); inp.dispatchEvent(new e.w.Event('change', {bubbles: true})); await sleep(900);
   assert.match(e.txt('#dlg'), /Move Me/); await e.tap([...e.$$('#dlg button')].find(b => /^Add/.test(b.textContent)), 900); await sleep(500); assert((await e.jobs()).some(j => j.v.cname === 'Move Me')); clean(e); await d.close(); await e.close();
 });
@@ -41,7 +41,7 @@ test('program file: adds allies, terms, logo and equipment, and stays after clos
   let d = await new IPad().open(); const H = () => d.w.MHIHOST; assert.equal(H().readPack({}), null); assert.equal(H().readPack({mhiProgramFile: 1, brand: {logo: 'https://x.example/a.png'}}), null, 'no outside pictures'); assert.equal(H().readPack({mhiProgramFile: 1, brand: {logo: 'data:image/svg+xml;base64,AAAA'}}), null);
   assert.equal(H().readPack({mhiProgramFile: 1, terms: {version: 'x', cert: 'x', customer: [1], ally: []}}), null); assert.equal(await H().loadPack(d.file('nope', 'x.json')), false); assert.equal(d.w.localStorage.getItem('mhiaudit.pack'), null);
   H().loadPack(d.file(JSON.stringify(PACK), 'p.json')); await sleep(400); d.errs = d.errs.filter(x => !/navigation/.test(x)); await d.open();
-  assert(!/Practice copy/.test(d.txt())); await d.tap('[data-new]'); const o = [...d.$('[data-f="ally"]').options].map(x => x.textContent); assert(o.includes('Test Ally One')); assert(!o.includes('Sample Energy Services')); assert(d.$('#band img.logo')); assert.equal(d.w.TERMS.version, 'Test terms 1'); assert.equal(d.w.D.EQLIB.length, 1); clean(d); await d.close();
+  assert(!/Practice copy/.test(d.txt())); await d.tap('[data-new]'); const o = [...d.$('[data-f="ally"]').options].map(x => x.textContent); assert(o.includes('Test Ally One')); assert(!o.includes('Sample Energy Services')); assert(d.$('#band .plate img.plogo')); assert.equal(d.w.TERMS.version, 'Test terms 1'); assert.equal(d.w.D.EQLIB.length, 1); clean(d); await d.close();
 });
 test('settings: hidden, then this iPad only; the settings file gives every iPad the same prices', async () => {
   const d = await new IPad().open(); await d.tap('[data-hostask]'); await d.tap('#own-yes'); await d.tap('[data-admin]'); assert.match(d.txt(), /change this iPad only/); const pr = d.$('[data-adm="EE-BELLY|price"]'); assert.equal(pr.value, '3.65'); await d.type(pr, '4.25'); await d.tap('[data-admsave]', 200);

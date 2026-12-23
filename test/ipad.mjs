@@ -16,6 +16,7 @@ export class IPad {
     const html = readFileSync(DOCS + 'index.html', 'utf8'), names = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
     const w = this.w = new JSDOM(html.replace(/<link[^>]*>/g, '').replace(/<script[^>]*><\/script>/g, ''), {url: o.url || URL_, runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc}).window;
     w.indexedDB = this.idb; for (const [k, v] of Object.entries(this.ls)) w.localStorage.setItem(k, v);
+    if (!o.terms && !w.localStorage.getItem('mhiaudit.tou')) w.localStorage.setItem('mhiaudit.tou', '{"v":"1","at":1766500000000}'); // the terms are already agreed to, except in the tests about them
     w.scrollTo = () => {}; w.HTMLElement.prototype.scrollIntoView = () => {};
     w.HTMLDialogElement.prototype.showModal = function () { this.open = true }; w.HTMLDialogElement.prototype.close = function () { this.open = false };
     Object.assign(w, {TextEncoder, TextDecoder, DecompressionStream, CSS: {escape: s => String(s).replace(/[^\w-]/g, c => '\\' + c)}});

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MHI field audit</title>
+<title>Audit Go</title>
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
@@ -11,8 +11,8 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Field audit"><meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#2f7d2b">
+<meta name="apple-mobile-web-app-title" content="Audit Go"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0d1512">
 <meta name="format-detection" content="telephone=no">
 <style>
 @font-face{font-family:Inter;src:url(fonts/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -283,14 +283,65 @@ button.big{border-radius:999px}
 .footer{border:1px solid var(--line);border-radius:calc(24px*var(--rk,1));padding:8px;margin:28px 0 0;bottom:calc(10px + env(safe-area-inset-bottom));box-shadow:0 8px 30px rgba(0,0,0,.16)}.footer button{border-radius:999px;min-width:110px}
 /* the ring around a box you were sent to has to show on a dark screen too */
 @supports (color:light-dark(#000,#fff)){button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible,[data-tipk]:focus-visible{outline-color:light-dark(var(--acc),#9db4ff)}.fxhl{--acc:light-dark(#26378a,#9db4ff)}.hostcard button.g{border-color:light-dark(var(--line),#8a7a66)}}
+/* ---- Audit Go: no header band. A small see-through banner floats at the top and stays while the page scrolls under it, a match for the icon bar at the bottom ---- */
+html{background:var(--bg);--sat:env(safe-area-inset-top,0px);--top:max(var(--sat),var(--sbh,0px) + var(--uph,0px));--bdt:calc(10px + var(--top));scroll-padding-top:calc(var(--bdt) + 66px)}
+.band{position:sticky;top:var(--bdt);z-index:18;width:fit-content;max-width:calc(100vw - 24px);margin:calc(10px + var(--sat)) auto 0;border:1px solid var(--line);border-radius:999px;color:var(--ink);background:var(--bg);background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);box-shadow:0 6px 24px rgba(0,0,0,.14)}
+.band .in{max-width:none;margin:0;gap:10px;padding:5px 16px 5px 7px;min-height:44px;flex-wrap:nowrap}
+.band .bm{flex:none;width:32px;height:32px}.band .bm svg{display:block;width:100%;height:100%}
+.band .bn{flex:none;line-height:1.1}.band .bn b,#gate h1 i{font-style:normal}
+.band .bn b{font-size:calc(18px*var(--fk,1));font-weight:700;letter-spacing:-.01em;color:var(--ink);white-space:nowrap}.band .bn b i{font-style:normal;color:var(--brand)}
+.band .tag{white-space:nowrap}.band .tag.cn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:220px;background:none;padding:0 0 0 10px;border-radius:0;border-left:1.5px solid var(--line);color:var(--ink);font-weight:500;font-size:calc(15px*var(--fk,1))}
+.band button{flex:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;min-height:44px;padding:8px 14px;white-space:nowrap}.band .in:has(>button){padding-left:5px}
+.plate{display:inline-flex;align-items:center;justify-content:center;gap:16px;background:#fff;border-radius:12px;padding:6px 14px;flex:none}.plate img{display:block;width:auto;height:28px;max-width:130px;object-fit:contain}.plate img.pmark{height:32px}.plate img.pimpl{height:26px}
+.band .plate{gap:12px;padding:3px 12px;margin-right:-9px;border-radius:999px;min-height:34px}.band .plate img{height:20px;max-width:92px}.band .plate img.pmark{height:26px}.band .plate img.pimpl{height:19px}
+.band .tag:empty,.band [hidden]{display:none}
+/* the iPad's own clock and battery row: page color behind it, so nothing scrolled shows through */
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--sat);background:var(--bg);z-index:17;pointer-events:none}
+#savebar{padding-top:var(--sat)}#savebar:not([hidden])~.band,#upbar~.band{margin-top:10px}#upbar{top:var(--sbh,0px);padding-top:var(--sat)}#savebar:not([hidden])~#upbar{padding-top:0}
+main{padding-top:16px}.proto{display:inline-block;margin-left:8px;font-weight:500;vertical-align:1px}
+/* inside an audit: the banner keeps clear of the steps on the left; upright, it sits on a plain strip right above the row of steps */
+.rail,#savebar:not([hidden])~main .rail{top:calc(var(--bdt) + 2px);max-height:calc(100vh - var(--bdt) - 14px)}
+body.inaud .band .plate{display:none}
+@media(min-width:901px){body.inaud .band{max-width:calc(100vw - 600px)}body.inaud .band .in{min-width:0}}
+@media(min-width:1340px){body.inaud .band .plate{display:inline-flex}}
+@media(max-width:900px){.rail,#savebar:not([hidden])~main .rail{top:calc(var(--bdt) + 60px);max-height:none}
+body.inaud{--strip:calc(var(--bdt) + 60px)}body.inaud::before{height:var(--strip)}html:has(body.inaud){scroll-padding-top:calc(var(--bdt) + 128px)}}
+/* a phone: only the mark and the name; inside an audit the banner scrolls away, so the steps and the boxes get the room */
+@media(max-width:700px){.band .plate{display:none}.band .in{gap:8px;padding-right:14px}.band .bm{width:28px;height:28px}.band .bn b{font-size:calc(17px*var(--fk,1))}.band .tag.cn{max-width:34vw}
+body.inaud .band{position:static}body.inaud{--strip:var(--sat)}.rail,#savebar:not([hidden])~main .rail{top:var(--top)}html:has(body.inaud){scroll-padding-top:calc(var(--top) + 74px)}}
+/* the editor has its own bar on top */
+body.eding .band{position:static}
+@supports (color:light-dark(#000,#fff)){.band .bn b i{color:light-dark(var(--brand),#8fdc88)}.band .plate{background:light-dark(transparent,#fff)}.chip.ok,.chip.warn,.chip.bad{color:light-dark(#fff,#1f2023)}}
+/* Settings fills the page like the other screens */
+.setw,.setc{max-width:none}
+/* ---- the opening screens are dark whatever the rest is set to ---- */
+#gate{color-scheme:dark;--bg:#0d1512;--ink:#f1f5f1;--soft:#b4beb5;--line:#2b382f;--card:#18211b;--bad:#ff8a80;--fil:#22301f}
+#gate::backdrop{background:#0d1512}html:has(#gate[open]),html:has(#gate[open]) body{background:#0d1512}
+#gate h1 i{color:#8fdc88}#gate .gmark svg{border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,.45)}#gate.g-load h1{font-size:clamp(38px,7vw,58px);font-weight:700}
+#gate .gart::after{height:16%}#gate .gart svg.hm{left:50%;right:auto;width:min(100%,720px);transform:translateX(-50%)}
+@media(orientation:portrait){#gate .sun{transform:translate(-185px,0)}}
+#gate button:focus-visible{outline-color:#9db4ff}.gbar i{background:#8fdc88}#gate.g-hello:focus,#gate:focus-visible{outline:0}
+.gcopy{margin:8px 0 0;color:var(--soft);font-size:calc(13.5px*var(--fk,1))}#gate .gfoot:empty{min-height:0}#gate .plate{margin:10px 0 0;flex-wrap:wrap}#gload{min-height:1.5em}
+@media(max-width:480px){#gate .plate{gap:12px;padding:6px 12px}#gate .plate img{height:22px;max-width:100px}#gate .plate img.pmark{height:26px}}
+/* terms of use */
+#gate.g-terms{display:block}#gate.g-terms .gin{max-width:720px;min-height:100%;padding-top:calc(28px + env(safe-area-inset-top));padding-bottom:0}
+.gdraft{margin:4px 0 0;padding:5px 14px;border-radius:999px;border:1.5px solid currentColor;color:#ffcf70;font-weight:600;font-size:calc(14px*var(--fk,1))}
+.gterms{margin:14px 0 0;text-align:left;display:grid;gap:16px}.gterms dt{font-weight:700;font-size:calc(17px*var(--fk,1))}.gterms dd{margin:2px 0 0;color:var(--soft)}
+.gagree{position:sticky;bottom:0;align-self:stretch;display:grid;justify-items:center;gap:6px;margin:14px -28px 0;padding:0 28px calc(18px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}.gagree p{margin:0;color:var(--soft);font-size:calc(15px*var(--fk,1))}
+#dlg .gterms{max-height:none}#dlg .gdraft{display:inline-block;color:var(--warn)}
+/* ---- the drawing on Home: always the whole home, in the middle of the space it has ---- */
+.hero .hart svg{position:absolute;inset:0}
+@media(min-width:1000px){.hero.first .hart svg.hm{left:42%;width:58%}}
+.nowjob.hero .hart svg.sky{display:none}.nowjob.hero .hart{opacity:.2}.nowjob.hero .hart svg.hm{left:auto;right:0;width:min(60%,560px)}
+.legal p{margin:0 0 10px}
 </style>
 <script src="labels.js"></script>
 </head>
 <body>
-<dialog id="gate" class="g-load" aria-label="Field audit" open><div class="gart"></div><div class="gin"><div class="gmark"></div><h1>Field audit</h1><div class="gbar"><i></i></div><p id="gload" role="status">Opening your audits</p></div><div id="gup"></div></dialog>
-<div class="band"><div class="in" id="band"><b>MHI field audit</b></div></div>
+<dialog id="gate" class="g-load" aria-label="Audit Go" open><div class="gart"></div><div class="gin"><div class="gmark"></div><h1>Audit <i>Go</i></h1><div class="gbar"><i></i></div><p id="gload" role="status">Opening your audits</p><p class="gcopy"></p></div><div id="gup"></div></dialog>
 <div id="savebar" role="alert" hidden></div>
-<main id="app"><p>Loading the field audit…</p></main>
+<div class="band"><div class="in" id="band"><span class="bn"><b>Audit <i>Go</i></b></span></div></div>
+<main id="app"><p>Loading your audits…</p></main>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="gate.js"></script>
