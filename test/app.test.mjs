@@ -17,7 +17,7 @@ test('an audit is there after closing the app, with no signal, at the same step'
 test('looking through a new audit makes no errors; a step filled in part and passed does', async () => {
   const d = await new IPad().open(); await d.tap('[data-new]');
   for (let i = 0; i < 15 && d.$('[data-next]'); i++) { await d.tap('[data-next]'); assert(!d.$('.rail [data-step] .pill.er'), 'no error by looking'); }
-  await d.step('review'); assert.match(d.txt('.sums'), /\d+ to fill in/); assert(!/\d+ errors?/.test(d.txt()));
+  await d.step('review'); assert.match(d.txt('.sums'), /\d+ sections? incomplete/); assert(!/\d+ errors?/.test(d.txt()));
   await d.step('job'); assert(d.$('.f.lf')); await d.type('[data-f="cname"]', 'Pat'); await sleep(800); await d.tap('[data-next]'); assert(d.$('.rail [data-step="job"] .pill.er')); assert(!d.$('.rail [data-step="arrive"] .pill.er')); clean(d); await d.close();
 });
 test('a deleted audit can be put back, also after closing the app', async () => {
