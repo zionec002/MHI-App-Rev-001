@@ -61,6 +61,9 @@ const wsf=j=>(D.WSF.find(w=>w[0]===j.v.wx)||[])[1];
 const outcome=j=>{const v=j.v;
   if(num(v.amb_co)>=70||num(v.lel)>10||v.leak==='Yes')return'stop';
   if((v.walk||[]).length||has(v.walkother)||has(v.walkunsafe))return'walk';return'go'};
+// what was finished before a walk-away. The program documents pay for combustion testing with no project, and for infiltration testing only with envelope work
+const WTEST=['Combustion safety testing','Infiltration testing (blower door)'];
+const wtC=j=>outcome(j)==='walk'&&(j.v.walktest||[]).includes(WTEST[0]),wtB=j=>outcome(j)==='walk'&&(j.v.walktest||[]).includes(WTEST[1]);
 const holds=j=>{const v=j.v,h=[];
   if(num(v.amb_co)>=36&&num(v.amb_co)<70)h.push('Ambient CO 36–69 ppm: advise, ventilate, qualified pro before work');
   if(v.mold==='Over 10 sq ft')h.push('Mold over 10 sq ft: professional remediation and written proof before measures');
@@ -76,8 +79,8 @@ const lineUnit=l=>{const m=MC[l.code];if(!m)return 0;if(l.ov&&has(l.ov.price))re
 const lineTotal=(j,l)=>{const m=MC[l.code];if(!m)return 0;const q=num(l.q)||0;if(m.tiered&&!(l.ov&&has(l.ov.price)))return asPay(q,j.asLk||CFG.as);return q*lineUnit(l)};
 /* ---- planned (reservation) vs final (as installed) ---- */
 const phaseOf=j=>j.phase==='final'?'final':'planned';
-const feeLine=j=>{const f=L=>(L||[]).find(l=>l.code==='FEE-AUD');return{...(f(j.rr?.[j.rr.length-1]?.scope)||{}),...(f(j.scope)||{}),code:'FEE-AUD',q:1,qf:1}};
-function phaseLines(j,ph){if(ph!=='final'&&outcome(j)!=='go')return[feeLine(j)];return(j.scope||[]).map(l=>{if(ph!=='final')return l;const o={...l,q:l.qf,qp:l.q};if(l.ni){o.q=0;o._ni=1}else if(l.code==='EE-AS'&&has(j.v.cfm_post)&&has(j.v.cfm_pre))o.q=Math.max(0,num(j.v.cfm_pre)-num(j.v.cfm_post));return o})}
+const feeLines=j=>{const f=(L,c)=>(L||[]).find(l=>l.code===c);return['FEE-AUD',...(wtC(j)?['FEE-CST']:[])].map(c=>({...(f(j.rr?.[j.rr.length-1]?.scope,c)||{}),...(f(j.scope,c)||{}),code:c,q:1,qf:1}))};
+function phaseLines(j,ph){if(ph!=='final'&&outcome(j)!=='go')return feeLines(j);return(j.scope||[]).map(l=>{if(ph!=='final')return l;const o={...l,q:l.qf,qp:l.q};if(l.ni){o.q=0;o._ni=1}else if(l.code==='EE-AS'&&has(j.v.cfm_post)&&has(j.v.cfm_pre))o.q=Math.max(0,num(j.v.cfm_pre)-num(j.v.cfm_post));return o})}
 const eqNorm=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const eqLib=fam=>(D.EQLIB||[]).filter(x=>x.f===fam).sort((a,b)=>(b.n||0)-(a.n||0));
 const eqMatch=(fam,model)=>{const m=eqNorm(model);return m.length>=4?eqLib(fam).find(x=>eqNorm(x.model)===m):null};
@@ -170,7 +173,7 @@ const appRes=a=>{const lim=D.CO_LIMIT[a.type];if(a.sp==='F')return['bad','FAIL s
 const ppMax=(j,k)=>{const a=Object.values(j.v[k]||{}).map(num).filter(isFinite);return a.length?Math.max(...a):NaN};
 const REG=['-8','-7','-6','-5','-4','-3','-2','-1','AH','+1','+2','+3','+4','+5','+6','+7','+8'];
 const ductDone=j=>phaseOf(j)==='final'&&(j.scope||[]).some(l=>/^RCM-(DPKG|DRUN|PLEN|XOVER)$/.test(l.code)&&!l.ni);
-const gasHome=j=>[j.v.heat,j.v.whfuel,j.v.range].some(x=>/gas|propane/i.test(x||''));
+const gasHome=j=>wtC(j)||[j.v.heat,j.v.whfuel,j.v.range].some(x=>/gas|propane/i.test(x||''));
 const cstFail=j=>{const v=j.v;return(v.apps||[]).some(a=>{const r=appRes(a);return r&&r[0]==='bad'})||v.flex==='Yes'||v.clear==='No'||num(v.oven_co)>225};
 const sectionsN=j=>({'Single-wide':1,'Double-wide':2,'Triple-wide':3}[j.v.sections]||0);
 
@@ -222,6 +225,7 @@ const STEPS=[
    F('walkunsafe','Felt unsafe or uncomfortable and ended the visit (outside H&S) — explain','ta',{w:'wide',h:'Leave blank if none. Filling this in counts as a walk-away'})]},
   {h:'Walk-away record',show:j=>outcome(j)==='walk',note:'Every walk-away needs a reason the program can act on. These answers go on the Walk-Away form and the summary.',f:[
    F('walknote','What you saw, where, and what you told the customer','ta',{req:1,w:'wide',show:j=>outcome(j)==='walk',chk:v=>String(v).trim().length<25?['err','Too short to explain the walk-away — describe the condition and where it is (25+ characters)']:null}),
+   F('walktest','Testing finished before the job stopped','multi',{w:'wide',show:j=>outcome(j)==='walk',o:WTEST,h:'Leave blank if none. Tap a test to open its page for the readings. Combustion testing is paid on a walk-away. Blower door readings stay on record, but the program pays for that test only with envelope work.'}),
    F('walktype','Can the home come back?','seg',{req:1,show:j=>outcome(j)==='walk',o:['Deferred — can return once fixed','Permanent walk-away']}),
    F('walkfix','What has to happen before it can come back','ta',{req:j=>/Deferred/.test(j.v.walktype||''),show:j=>/Deferred/.test(j.v.walktype||''),w:'wide',h:'e.g. sewage leak repaired by landlord; dog contained; gas service restored'}),
    F('walkref','Referred to (agency, landlord, utility, other program)','txt',{show:j=>outcome(j)==='walk'}),
@@ -336,7 +340,7 @@ const STEPS=[
    F('p_bd','Gauge reading photo','photo',{ph:1,req:1}),
    F('ach','ACH50','calc',{calc:j=>{const c=num(j.v.cfm_pre),a=num(j.v.area);return c&&a?fx(c*60/(a*8),1)+' ACH50 (8 ft ceiling assumed)':'Calculated automatically — needs '+[c?'':'Pre CFM50 (above)',a?'':'floor area (Interior & H&S step)'].filter(Boolean).join(' and ')}})]},
   {h:'Notes',f:[F('bdnote','Blower door notes (setup, CRF, wind, rooms closed off)','ta',{w:'wide',req:j=>has(j.v.pa_pre)&&num(j.v.pa_pre)<45,h:'Required when a can\'t-reach-50 factor was used'})]},
-  {h:'After the work',custom:'later'}]},
+  {h:'After the work',custom:'later',show:j=>outcome(j)==='go'}]},
  {id:'pp',t:'Pressure pan',where:'Every register, house at −50 Pa',secs:[{h:'Registers',custom:'pp'},{h:'Notes',f:[F('ppnote','Duct notes: defects found','ta',{w:'wide'})]},{h:'After the work',custom:'later'}]},
  {id:'vent',t:'Ventilation 62.2',where:'Every exhaust fan, flow meter',secs:[{h:'Bath and kitchen fans, before the work',custom:'fans'},{h:'Result',custom:'ventres'},{h:'Notes',f:[F('ventnote','Strategy to correct local exhaust deficits or provide whole-building ventilation','ta',{w:'wide',req:j=>{const r=vent(j);return!!r&&(r.qf>15||r.def>0)}})]},{h:'After the work',custom:'later'}]},
  {id:'scope',t:'Scope & pricing',where:'At the kitchen table',secs:[{h:'Scope',custom:'scope'},{h:'Proposed equipment (goes on the reservation)',custom:'eqprop',show:j=>phaseOf(j)!=='final'&&EQL(j).some(([l])=>num(l.q)>0)},{h:'Notes',f:[F('scopenote','Notes supporting the scope (extra labor, unusual conditions, why a measure was left out)','ta',{w:'wide',req:j=>(j.scope||[]).some(l=>l.code==='HS-LABOR'),h:'Required when hourly repair labor is on the scope'})]}]},
@@ -365,7 +369,7 @@ const SID=STEPS.map(s=>s.id);
 function earlyPost(j){const v=j.v,o=[];if(has(v.cfm_mid))o.push(['Intermediate CFM50',v.cfm_mid]);if(has(v.cfm_post))o.push(['Final CFM50',v.cfm_post]);const pf=REG.filter(k=>has((v.ppf||{})[k]));if(pf.length)o.push(['Final pressure pan',pf.map(k=>`${k}: ${v.ppf[k]} Pa`).join(', ')]);const f=(v.fans||[]).filter(x=>has(x.post));if(f.length)o.push(['Fans after the work',f.map(x=>`${x.loc||'Fan'} ${x.post} CFM`).join(', ')]);if(has(v.ventset))o.push(['Fan setting',v.ventset]);return o}
 const fields=()=>STEPS.flatMap(s=>s.secs.flatMap(x=>(x.f||[]).map(f=>({...f,step:s.id,show:x.show?(f.show?(j=>x.show(j)&&f.show(j)):x.show):f.show}))));
 const FIELDS=fields();
-const skipped=(j,sid)=>{if(sid==='install')return outcome(j)!=='go'||phaseOf(j)!=='final';return outcome(j)!=='go'&&!['job','arrive','walk','costs','review'].includes(sid)};
+const skipped=(j,sid)=>{if(sid==='install')return outcome(j)!=='go'||phaseOf(j)!=='final';return outcome(j)!=='go'&&!['job','arrive','walk','costs','review'].includes(sid)&&!(sid==='cst'&&wtC(j))&&!(sid==='bd'&&wtB(j))};
 
 /* ================= layout: what the program owner changed in the App editor ================= */
 // The built-in steps stay untouched in BSTEPS. A saved layout is checked piece by piece, then STEPS, SID and FIELDS are rebuilt from it.
@@ -557,11 +561,13 @@ function issues0(j,opt={}){const out=[];const push=(s,f,lv,m)=>out.push({s,f,lv,
   if(f.chk){const r=f.chk(f.t==='num'?num(v):v,j);if(r)push(f.step,f.id,r[0],r[1])}});
  const v=j.v,o=outcome(j);
  if(o==='stop')push('arrive','','stop','Audit terminated for safety. Document, notify, and have the customer sign. No measures can be scoped.');
- if(o==='walk')push('walk','','stop','Walk-away: measures are skipped. The customer still signs; the audit/walk-away fee applies.');
- if(o==='go'){
+ if(o==='walk')push('walk','','stop',`Walk-away: measures are skipped. The customer still signs; the audit/walk-away fee applies${wtC(j)?', and combustion testing is paid':''}.`);
+ if(o==='go'||wtC(j)){
   // CST appliances
   if(gasHome(j)){const apps=v.apps||[];if(!apps.length)push('cst','apps','err','Add each combustion appliance (furnace, water heater, others) with its CO reading');
-   apps.forEach((a,i)=>{if(!a.type)push('cst','apps','err',`Appliance ${i+1}: pick a type`);else{const r=appRes(a);if(!has(a.co))push('cst','apps','err',`${a.type}: CO reading required`);else if(r&&r[0]==='bad')push('cst','apps','stop',`${a.type}: ${r[1]} — advise service by a qualified professional before work`);else if(r&&r[0]==='warn')push('cst','apps','err',`${a.type}: ${r[1]}`);if(a.vent!=='Direct vent'&&!a.sp)push('cst','apps','err',`${a.type}: spillage pass/fail required for non-direct-vent appliances`)}})}
+   apps.forEach((a,i)=>{if(!a.type)push('cst','apps','err',`Appliance ${i+1}: pick a type`);else{const r=appRes(a);if(!has(a.co))push('cst','apps','err',`${a.type}: CO reading required`);else if(r&&r[0]==='bad')push('cst','apps','stop',`${a.type}: ${r[1]} — advise service by a qualified professional before work`);else if(r&&r[0]==='warn')push('cst','apps','err',`${a.type}: ${r[1]}`);if(a.vent!=='Direct vent'&&!a.sp)push('cst','apps','err',`${a.type}: spillage pass/fail required for non-direct-vent appliances`)}})}}
+ if(o==='walk'){if(!wtC(j)&&(v.apps||[]).some(a=>has(a.co)))push('walk','walktest','info','Combustion readings are on this audit. If that testing was finished, tap it here so it is paid.');if(!wtB(j)&&has(v.cfm_pre))push('walk','walktest','info','A blower door reading is on this audit. Tap it here to keep it with the walk-away.')}
+ if(o==='go'){
   if(/Atmospheric/.test(v.whvent||'')&&v.whloc!=='Other')push('mech','whvent','warn','Atmospheric water heater: prioritize removal in the scope (measures guide)');
   if(/Atmospheric/.test(v.hvent||''))push('mech','hvent','warn','Atmospheric furnace: prioritize removal in the scope');
   // pressure pan
@@ -700,13 +706,15 @@ function seed(){const y=new Date().getFullYear();
 const DMN=['Finish the audit','Reservation request sent','Approved, work can start','Work done, final numbers','Incentive request sent','Paid and closed'];
 const DMW=['Record the walk-away','First submission sent','Approved, ready to send again','Second submission sent','Paid and closed'];
 const DEMO={
- p:{t:'A home that goes ahead',s:'Reserve the money, do the work, then ask for the incentive.',cps:DMN},
+ p:{t:'A gas home that goes ahead',s:'Envelope work and a new furnace.',cps:DMN},
+ e:{t:'An all-electric home that goes ahead',s:'Envelope work, a heat pump and a heat pump water heater.',cps:DMN},
  w:{t:'A walk-away that can come back',s:'The gas is off, so nothing can be tested today.',cps:DMW},
- x:{t:'A walk-away for good',s:'The home is being sold, so there is no project.',cps:DMW}};
+ x:{t:'A walk-away after testing',s:'The combustion and blower door tests were done, then the job had to stop.',cps:DMW}};
+const DMV=2,dmGo=k=>k==='p'||k==='e'; // DMV goes up when the made-up homes change, so an older one already open says so
 const dmId=k=>'demo-'+k,dmOf=j=>j&&j.demo&&DEMO[j.demo]?j.demo:'';
 // the stage a demo home is at now, also after it was moved along by hand
 const dmAt=j=>{const i=stIdx(j);if(outcome(j)!=='go')return i>=8?4:i>=3?3:i;return i>=8?5:i>=3?4:phaseOf(j)==='final'?3:i};
-const dmFee=()=>money(MC['FEE-AUD'].price);
+const dmTot=j=>PJ(j).scope.reduce((s,l)=>s+lineTotal(j,l),0),dmFee=j=>`${wtC(j)?'The audit fee and the combustion testing':'The audit fee only'}, ${money(dmTot(j))}.`;
 // four plain answers for each checkpoint: filled in, sent, what happens next, paid
 const DMF={
  p:[['Almost all of the audit. A few boxes are left to finish here.','Nothing yet.','The ally finishes the audit and sends the reservation request.','Nothing yet.'],
@@ -714,53 +722,66 @@ const DMF={
   ['Nothing new.','Nothing new.','The plan is approved and the money is set aside. The ally does the work.','Nothing yet.'],
   ['What was really installed, the readings after the work, serial numbers and photos.','Nothing new until the customer signs.','The ally sends the incentive request. The app shows every change from the reservation.','Nothing yet. The amount now follows what was installed.'],
   ['Nothing. The audit is locked.','The incentive request. It is the second and last submission.','The program checks the finished work and the paperwork.','Nothing yet.'],
-  ['Nothing. The audit is locked.','Nothing new.','The job is closed. The finished report is ready.','The ally, for what was installed.']],
+  ['Nothing. The audit is locked.','Nothing new.','The job is closed. The finished report is ready.','work']],
  w:[['Arrival readings, the reason, a photo and who was told. Every measure section is skipped.','Nothing until the customer signs.','The ally sends the walk-away.','Nothing yet.'],
   ['Nothing new.','The walk-away, with its reason. It has no measures.','The program reviews it. There is no work to wait for.','Nothing yet.'],
   ['Nothing new.','The same walk-away goes in once more.','The ally sends the second submission.','Nothing yet.'],
   ['Nothing. The audit is locked.','The second and last submission.','The program checks the paperwork.','Nothing yet.'],
-  ['Nothing. The audit is locked.','Nothing new.','The job is closed.','fee']]};
+  ['Nothing. The audit is locked.','Nothing new.','The job is closed.','fee']],
+ x:[['Arrival readings, the combustion and blower door tests, the reason, a photo and who was told.','Nothing until the customer signs.','The ally sends the walk-away with the test readings.','Nothing yet.'],
+  ['Nothing new.','The walk-away, with its reason and the combustion testing. It has no measures.','The program reviews it. There is no work to wait for.','Nothing yet.'],
+  ['Nothing new.','The same walk-away goes in once more.','The ally sends the second submission.','Nothing yet.'],
+  ['Nothing. The audit is locked.','The second and last submission.','The program checks the paperwork.','Nothing yet.'],
+  ['Nothing. The audit is locked.','Nothing new.','The job is closed. The blower door readings stay on record, with no payment for them.','fee']]};
 let dmShow=true; // the four answers stay folded once someone folds them
 const DMQ=['Filled in','Sent in','What happens next','Paid'];
-const dmFacts=(k,n)=>(DMF[k==='p'?'p':'w'][n]||[]).map(x=>x==='fee'?`The audit fee only, ${dmFee()}.`:x);
-function dmBase(k,day){const n={p:'1',w:'2',x:'3'}[k],spots={p:['Springfield','62701','Sangamon','101 Demo Court'],w:['Decatur','62521','Macon','102 Demo Court'],x:['Quincy','62301','Adams','103 Demo Court']}[k],S_=(key,c=1)=>[...Array(c)].map((_,i)=>`sample:${key}:${i}`);
- const j={id:dmId(k),sample:1,demo:k,status:'Draft',created:+new Date(day+'T14:00:00'),step:'review',p:{p_front:S_('p_front'),p_plate:S_('p_plate')},sig:{},terms:{},scope:[],seen:{},touched:{},
+const dmFacts=(k,n,j)=>(DMF[dmGo(k)?'p':k][n]||[]).map(x=>x==='fee'?dmFee(j||dmBuild(k,n)):x==='work'?`The ally, for what was installed: ${money(dmTot(j||dmBuild(k,n)))}.`:x);
+function dmBase(k,day){const n={p:'1',e:'2',w:'3',x:'4'}[k],spots={p:['Springfield','62701','Sangamon','101 Demo Court'],e:['Decatur','62521','Macon','102 Demo Court'],w:['Quincy','62301','Adams','103 Demo Court'],x:['Peoria','61602','Peoria','104 Demo Court']}[k],S_=(key,c=1)=>[...Array(c)].map((_,i)=>`sample:${key}:${i}`);
+ const j={id:dmId(k),sample:1,demo:k,dv:DMV,status:'Draft',created:+new Date(day+'T14:00:00'),step:'review',p:{p_front:S_('p_front'),p_plate:S_('p_plate')},sig:{},terms:{},scope:[],seen:{},touched:{},
   v:{pid:'AMIL000000010'+n,adate:day,service:'Ameren gas & electric',tier:'Tier 1',cname:'Demo Customer '+n,phone:'217-555-010'+n,addr:spots[3],city:spots[0],zip:spots[1],county:spots[2],ally:'Demo Program Ally',auditor:'Demo Auditor',bpi:'',amb_co:'1',lel:'0',leak:'No',walk:[],apps:[],fans:[],ppi:{},ppf:{}}};
  return j}
-function dmHome(j){const S_=(key,c=1)=>[...Array(c)].map((_,i)=>`sample:${key}:${i}`),yr=new Date().getFullYear();
- Object.assign(j.v,{sections:'Single-wide',year:'1992',era:'Post-HUD',found:'Piers, ground with vapor barrier',skirt:'10',roof:'Pitched (metal)',roofcond:'Good',roofvent:'No',extwater:'No',dryerterm:'Outside the skirting',
-  area:'924',beds:'2',stories:'1',wx:'Springfield',hs_ext:'No',hs_co:'Yes',hs_smoke:'Yes',hs_pest:'No',hs_sewage:'No',hs_ceiling:'No',hs_window:'No',hs_exhaust:'No',hs_asb:'No',hsnote:'The hall smoke alarm does not sound, and there is no working CO alarm near the bedrooms.',moist:'No',mold:'None',tstat:'Manual',wifi:'Yes',kit:'Yes',
+function dmHome(j,k){const S_=(key,c=1)=>[...Array(c)].map((_,i)=>`sample:${key}:${i}`),yr=new Date().getFullYear();
+ Object.assign(j.v,{sections:'Single-wide',year:'1998',era:'Post-HUD',found:'Piers, ground with vapor barrier',skirt:'10',roof:'Pitched (metal)',roofcond:'Good',roofvent:'No',extwater:'No',dryerterm:'Inside the skirting / crawl',
+  area:'1064',beds:'3',stories:'1',wx:'Springfield',hs_ext:'No',hs_co:'Yes',hs_smoke:'Yes',hs_pest:'No',hs_sewage:'No',hs_ceiling:'No',hs_window:'No',hs_exhaust:'No',hs_asb:'No',hsnote:'The hall smoke alarm does not sound, and there is no working CO alarm near the bedrooms.',moist:'No',mold:'None',tstat:'Manual',wifi:'Yes',kit:'Yes',
   dims:{led:{b:12,i:12},kaer:{b:1,i:1},baer:{b:1,i:1},tsv:{b:1,i:1},shower:{b:1,i:1},aps:{b:1,i:1}},
-  heat:'Natural gas furnace',hvent:'Direct vent (sealed)',hyear:String(yr-24),hinput:'60000',afue:'80',hworks:'Yes',cool:'Central AC',cyear:String(yr-15),seer:'10',ccap:'24000',whfuel:'Electric',whhud:'Yes',whloc:'Interior closet',whyear:String(yr-8),whgal:'40',range:'Electric',unvented:'No',
+  heat:'Natural gas furnace',hvent:'Direct vent (sealed)',hyear:String(yr-26),hinput:'60000',afue:'80',hworks:'Yes',cool:'Central AC',cyear:String(yr-15),seer:'10',ccap:'24000',whfuel:'Electric',whhud:'Yes',whloc:'Interior closet',whyear:String(yr-8),whgal:'40',range:'Electric',unvented:'No',
   belly:'Fair',bellyR:'11',bellyfall:'No',bpest:'No',standing:'No',vb:'Complete',attacc:'Yes',atttype:'Fiberglass batts',attin:'6',attR:'19',attcav:'2',attnote:'Only 2 inches of room above the batts, so no attic insulation is planned.',
-  gastest:'Yes',flex:'No',clear:'Yes',apps:[{type:'Central furnace',vent:'Direct vent',sp:'',co:'22',o2:'9'}],cfm_pre:'2350',pa_pre:'50',tout:'34',ppi:{'-3':'1.2','-2':'3.8','-1':'2.1','+1':'4.6','+2':'1.4','+3':'0.9'},ppnote:'Loose boots at the two registers that read over 3 Pa.',
-  fans:[{loc:'Bath',cfm:'55',win:true},{loc:'Kitchen',cfm:'104',win:true}],ventnote:'Both fans vent outside.'});
- Object.assign(j.p,{p_roof:S_('p_roof',2),p_furn:S_('p_furn'),p_cool:S_('p_cool'),p_wh:S_('p_wh'),p_belly:S_('p_belly',3),p_attic:S_('p_attic'),p_bd:S_('p_bd'),p_pp:S_('p_pp')});
- j.scope=[['FEE-AUD',1],['FEE-CST',1],['FEE-INF',1],['EE-AS',500],['EE-BELLY',924],['RCM-DPKG',1],['HVAC-F60',1],['HVAC-TSTAT',1],['HS-COMBO',1]].map(([code,q])=>({code,q}));
- j.eqp={'HVAC-F60':{mfr:'Sample HVAC Co',model:'SGF-60',ahri:'000000002',es:'ES-0010',afue:'96'},'HVAC-TSTAT':{mfr:'Sample Controls',model:'ST-1',es:'ES-0011'}};return j}
+  gastest:'Yes',flex:'No',clear:'Yes',apps:[{type:'Central furnace',vent:'Direct vent',sp:'',co:'22',o2:'9'}],cfm_pre:'2160',pa_pre:'50',tout:'34',ppi:{'-3':'1.2','-2':'3.8','-1':'2.1','+1':'4.6','+2':'1.4','+3':'0.9'},ppnote:'Loose boots at the two registers that read over 3 Pa.',
+  fans:[{loc:'Bath',cfm:'22',win:false},{loc:'Kitchen',cfm:'104',win:true}],ventnote:'The bath fan is weak, so a new one that runs all the time goes in. The kitchen fan moves enough air, but it has to be vented outside.'});
+ Object.assign(j.p,{p_roof:S_('p_roof',2),p_furn:S_('p_furn'),p_cool:S_('p_cool'),p_wh:S_('p_wh'),p_belly:S_('p_belly',3),p_attic:S_('p_attic'),p_bd:S_('p_bd'),p_pp:S_('p_pp'),p_dryer:S_('p_dryer')});
+ const fan={mfr:'Sample Fans',model:'SF-80',es:'ES-0012'},stat={mfr:'Sample Controls',model:'ST-1',es:'ES-0011'},
+  own={'FEE-AUD':1,'FEE-INF':1,'RCM-DPKG':1,'EE-FAN':1,'RCM-VENT':1,'HVAC-TSTAT':1,'HS-COMBO':1,'HS-DRYER':1,...(k==='e'?{'EE-AS':1300,'EE-BELLY':1216,'EE-MEMB':200,'RCM-DRUN':3,'RCM-PLEN':1,'HVAC-HP25':1,'HVAC-REFR':1,'HVAC-HPWH':1}:{'FEE-CST':1,'EE-AS':820,'EE-BELLY':1064,'RCM-DRUN':2,'HVAC-F60':1,'HVAC-COILN':1})};
+ j.scope=D.M.filter(m=>own[m.code]).map(m=>({code:m.code,q:own[m.code]}));
+ if(k==='e'){Object.assign(j.v,{service:'Ameren electric only (electric resistance heat)',year:'1995',area:'1216',wx:'Decatur',heat:'Electric furnace',hyear:String(yr-31),cyear:String(yr-18),ccap:'30000',belly:'Poor',bellyfall:'Yes',bellynote:'Insulation hangs from two torn spots under the hall, each about 3 feet long. The road barrier is open there.',
+   apps:[],cfm_pre:'2880',ppi:{'-3':'3.4','-2':'5.1','-1':'2.6','+1':'6.2','+2':'3.8','+3':'1.7'},ppnote:'Three runs are crushed or loose, and the supply plenum leaks at the furnace.'});['hvent','hinput','afue','gastest','flex','clear'].forEach(x=>delete j.v[x]);
+  j.eqp={'EE-FAN':fan,'HVAC-HP25':{mfr:'Sample HVAC Co',model:'SHP-30',ahri:'000000003',es:'ES-0013',seer:'15.2',hspf:'8.1',caph:'28000',capc:'29000'},'HVAC-HPWH':{mfr:'Sample WH Co',model:'HP-50',es:'ES-0014',uef:'3.75'},'HVAC-TSTAT':stat}}
+ else j.eqp={'EE-FAN':fan,'HVAC-F60':{mfr:'Sample HVAC Co',model:'SGF-60',ahri:'000000002',es:'ES-0010',afue:'96'},'HVAC-TSTAT':stat};return j}
 function dmWalk(j,k){Object.assign(j.v,k==='w'?{walk:['Gas off and cannot be tested'],walknote:'The gas meter is locked off, so the furnace could not be run or tested. I told the customer we can come back once the gas is on.',walktype:'Deferred — can return once fixed',walkfix:'The customer has the gas turned back on and calls to set a new visit.',walkref:'Gas utility',walkinformed:'Yes',anc:'No'}
-  :{walk:['Site for sale'],walknote:'There is a for sale sign in the yard, and the customer said the home closes next month. I explained that a home being sold does not qualify.',walktype:'Permanent walk-away',walkref:'',walkinformed:'Yes',anc:'No'});
- j.p.p_walk=['sample:p_walk:0'];return j}
+  :{walk:['Structure or mechanicals beyond cost-effective repair'],walktest:[...WTEST],walknote:'The combustion and blower door tests were finished first. Then, under the home, I found the main support beams rusted through near both ends. I told the customer that the work cannot go ahead on this frame.',walktype:'Permanent walk-away',walkref:'',walkinformed:'Yes',anc:'No',
+   sections:'Single-wide',year:'1984',era:'Post-HUD',area:'980',beds:'2',stories:'1',wx:'Peoria',heat:'Natural gas furnace',hvent:'Direct vent (sealed)',whfuel:'Natural gas',whvent:'Atmospheric',whhud:'Yes',range:'Electric',
+   gastest:'Yes',flex:'No',clear:'Yes',caz_base:'-0.4',caz_exh:'-2.1',caz_ah:'-1.6',caz_door:'-1.2',cazvis:'Clean burner, no soot or rust at the draft hood.',apps:[{type:'Central furnace',vent:'Direct vent',sp:'',co:'31',o2:'9'},{type:'Water heater',vent:'Atmospheric',sp:'P',co:'18',o2:'8'}],cfm_pre:'2680',pa_pre:'50',tout:'36'});
+ if(k==='x')j.p.p_bd=['sample:p_bd:0']; j.p.p_walk=['sample:p_walk:0'];return j}
 // after the work: most of it went in as planned, one amount came in lower and one item was turned down
-function dmDone(j,done){const S_=(key,c=1)=>[...Array(c)].map((_,i)=>`sample:${key}:${i}`),L=c=>j.scope.find(l=>l.code===c);j.phase='final';j.scope.forEach(l=>{l.qf=l.q});
- Object.assign(L('EE-BELLY'),{qf:880,cr:'The hitch end was already insulated, so less was needed.'});Object.assign(L('HVAC-TSTAT'),{qf:0,ni:1,nr:'Customer declined'});
- j.eqs={'HVAC-F60':'same','HVAC-TSTAT':'ni'};j.eq={'HVAC-F60':{serial:'DEMO-0001'}};
- Object.assign(j.v,{cfm_post:'1890',done,anc:'No',post_co:'0',post_gas:'No leak found',ppf:{'-2':'0.8','+1':'1.1'},ventmode:'No',finalnote:'Smooth job. The customer was shown how to change the furnace filter.'});
- Object.assign(j.v.apps[0],{pco:'12',po2:'9',psp:''});j.v.fans.forEach((f,i)=>{f.post=i?'103':'56'});
- const R={in:['60000','58900'],gip:['7','6.8'],gmp:['3.5','3.5'],rise:['35-65','48'],esp:['0.5','0.42'],v:['120','119'],a:['7','5.6']};
- j.qi={tech:'Demo Technician',strip:'No',rows:Object.fromEntries(D.QI.furnace.map(([id])=>[id+'_furnace',{r:R[id]?.[0]||'1',t:R[id]?.[1]||'1',pf:'Pass'}]))};
- Object.assign(j.p,{p_pppost:S_('p_pppost'),p_qi:S_('p_qi'),'eq_HVAC-F60':S_('eq_HVAC-F60')})}
-function dmBuild(k,n){const T=today(),d=x=>addDays(T,-x),go=k==='p',end=go?5:4;n=Math.max(0,Math.min(end,n|0));
+function dmDone(j,k,done){const S_=(key,c=1)=>[...Array(c)].map((_,i)=>`sample:${key}:${i}`),L=c=>j.scope.find(l=>l.code===c),e=k==='e';j.phase='final';j.scope.forEach(l=>{l.qf=l.q});
+ if(e)Object.assign(L('RCM-DRUN'),{qf:2,cr:'One run was sound once the belly was open, so it was only sealed.'});
+ else{Object.assign(L('EE-BELLY'),{qf:1020,cr:'The hitch end was already insulated, so less was needed.'});Object.assign(L('HVAC-TSTAT'),{qf:0,ni:1,nr:'Customer declined'})}
+ j.eqs={};j.eq={};EQL(j).forEach(([l,E],i)=>{j.eqs[l.code]=l.ni?'ni':'same';if(l.ni)return;if(E[2].includes('serial'))j.eq[l.code]={serial:'DEMO-000'+(i+1)};j.p['eq_'+l.code]=S_('eq_'+l.code)});
+ Object.assign(j.v,{cfm_post:e?'1640':'1400',done,anc:'No',ppf:e?{'-3':'1.1','-2':'1.4','+1':'1.6','+2':'0.9'}:{'-2':'0.8','+1':'1.1'},ventmode:'Yes, it runs all the time',ventcfm:'82',finalnote:e?'Smooth job. The customer was shown how the heat pump runs in cold weather.':'Smooth job. The customer was shown how to change the furnace filter.'});
+ if(!e)Object.assign(j.v,{post_co:'0',post_gas:'No leak found'});j.v.apps.forEach(a=>Object.assign(a,{pco:'12',po2:'9',psp:''}));j.v.fans.forEach((f,i)=>{f.post=i?'103':'82'});
+ const R={in:['60000','58900'],gip:['7','6.8'],gmp:['3.5','3.5'],rise:['35-65','48'],esp:['0.5','0.42'],v:['120','119'],a:['7','5.6'],cv:['240','238'],ca:['14','11.8'],fv:['240','238'],fa:['1','0.8'],ahv:['240','237'],aha:['4','3.4'],ccfm:['1000','960'],ctesp:['0.5','0.44'],hcfm:['1000','970'],htesp:['0.5','0.45'],skw:['10','9.8'],sa:['42','40.5']};
+ j.qi={tech:'Demo Technician',strip:e?'Yes':'No',rows:{}};qiRows(j).forEach(([f,id])=>{j.qi.rows[id+'_'+f]={r:R[id]?.[0]||'1',t:R[id]?.[1]||'1',pf:'Pass'}});
+ Object.assign(j.p,{p_pppost:S_('p_pppost'),p_qi:S_('p_qi')})}
+function dmBuild(k,n){const T=today(),d=x=>addDays(T,-x),go=dmGo(k),end=go?5:4;n=Math.max(0,Math.min(end,n|0));
  // how long ago each date was, at each checkpoint: audit, reserved, approved, finished, sent
  const A=go?[[0],[1,1],[8,8,3],[24,24,19,1],[25,25,20,2,0],[62,62,57,42,41]][n]:[[0],[1,1],[6,6,1],[7,7,2,0,0],[40,40,35,33,33]][n];
  const j=dmBase(k,d(A[0])),sign=(who,day)=>{j.sig[who]=sampleSig(who==='cust'?j.v.cname:'Demo Program Ally');j.terms[who]={v:(window.TERMS||{}).version||'',at:day+'T14:00:00Z'}};
- if(go)dmHome(j);else{dmWalk(j,k);sign('ally',d(A[0]));if(n)sign('cust',d(A[0]))}
+ if(go)dmHome(j,k);else{dmWalk(j,k);sign('ally',d(A[0]));if(n)sign('cust',d(A[0]))}
  SID.forEach(s=>{if(go?s!=='install'&&(n||SID.indexOf(s)<=SID.indexOf('vent')):!skipped(j,s))j.seen[s]=1});
  if(go&&!n){delete j.v.hs_co;delete j.v.fans[1].cfm;j.touched={int:1};j.scope=j.scope.filter(l=>l.code!=='HS-COMBO');j.step='vent'}
- if(n>=1){j.scope.forEach(l=>{const m=MC[l.code];if(m&&!m.tiered)l.lk=m.price});if(!go)j.scope=[{code:'FEE-AUD',q:1,lk:MC['FEE-AUD'].price}];
+ if(n>=1){j.scope.forEach(l=>{const m=MC[l.code];if(m&&!m.tiered)l.lk=m.price});if(!go)j.scope=feeLines(j).map(l=>({code:l.code,q:1,lk:MC[l.code].price}));
   j.asLk={...CFG.as};j.rr=[{...rrSnap(j,''),at:d(A[1])+'T20:00:00Z'}];j.resAt=d(A[1]);j.resPy=CFG.py;j.status=STAGES[1];snapTot(j,j.rr[0])}
  if(n>=2){j.status=STAGES[2];j.resOkAt=d(A[2])}
- if(go&&n>=3){const y=T.slice(0,4),f=d(A[3]);dmDone(j,T>y+'-12-15'&&f>y+'-12-15'?y+'-12-14':f);j.seen.install=1;sign('ally',d(A[3]));if(n>3)sign('cust',d(A[3]))}
+ if(go&&n>=3){const y=T.slice(0,4),f=d(A[3]);dmDone(j,k,T>y+'-12-15'&&f>y+'-12-15'?y+'-12-14':f);j.seen.install=1;sign('ally',d(A[3]));if(n>3)sign('cust',d(A[3]))}
  if(go?n>=4:n>=3){j.status=STAGES[go?n===5?8:3:n===4?8:3];j.subAt=d(A[4])}
  // the file that a real submission saves counts as saved, so nothing asks for it
  if(n&&!(go?n===3:0))j.sync={at:(j.subAt||j.resAt)+'T20:05:00Z',kind:j.subAt?'IR':'RR',rev:1,fp:fpOf(j),file:'demo',bytes:0};
@@ -770,12 +791,14 @@ async function dmSwap(ids,add){fxStop();snackOff();const old=jobs.filter(x=>x.de
  jobs=add.concat(jobs.filter(x=>!old.includes(x)));const at=LS.get('at',null);if(at?.pos){ids.forEach(i=>delete at.pos[i]);LS.set('at',at)}Object.keys(POS).forEach(p=>{if(ids.some(i=>p.includes('|'+i+'|')))delete POS[p]});
  const ok=await flush();if(ok){const used=phUsed();ph.forEach(p=>{if(!used.has(p))phDel(p)})}return ok}
 async function dmOpen(k,n){if(!DEMO[k])return;if(S.view!=='audit')posSave();const j=dmBuild(k,+n);j.opened=Date.now();if(await dmSwap([dmId(k)],[j])===false)toast('This iPad could not save the demo home');$('#dlg').close();S={view:'audit',id:j.id,step:j.step};save();render();window.scrollTo(0,0)}
-async function dmAll(){const ks=Object.keys(DEMO);await dmSwap(ks.map(dmId),ks.map((k,i)=>({...dmBuild(k,0),opened:Date.now()-i*1000})));$('#dlg').close();S={view:'home',id:null,step:'job'};render();window.scrollTo(0,0);toast('All three demo homes are back at the start')}
+const dmN=()=>['no','one','two','three','four','five','six'][Object.keys(DEMO).length];
+async function dmAll(){const ks=Object.keys(DEMO);await dmSwap(ks.map(dmId),ks.map((k,i)=>({...dmBuild(k,0),opened:Date.now()-i*1000})));$('#dlg').close();S={view:'home',id:null,step:'job'};render();window.scrollTo(0,0);toast(`All ${dmN()} demo homes are back at the start`)}
 async function dmAway(){const was=dmOf(jobs.find(x=>x.id===S.id));await dmSwap(Object.keys(DEMO).map(dmId),[]);$('#dlg').close();if(was)S={view:'home',id:null,step:'job'};render();toast('Demo homes put away')}
-function dmDlg(){bkDlg(`<h3>Demo homes</h3><p class="muted">Tap a checkpoint to open that home there, ready to show. It starts fresh each time.</p>${Object.entries(DEMO).map(([k,x])=>{const j=jobs.find(y=>y.id===dmId(k)&&y.demo),at=j?dmAt(j):-1;return`<div class="dmh"><h4>${esc(x.t)}</h4><p class="muted">${esc(x.s)}</p><ol>${x.cps.map((c,n)=>`<li><button type="button" class="g" data-dm="${k}|${n}" ${n===at?'aria-current="step"':''}><i>${n+1}</i><span>${esc(c)}</span></button></li>`).join('')}</ol></div>`}).join('')}<div class="row"><button type="button" data-dmall>Reset all three</button>${jobs.some(x=>x.demo)?'<button type="button" class="g" data-dmaway>Put them away</button>':''}<button class="g" data-x>Close</button></div><p class="muted" style="margin:12px 0 0">Your own audits are never touched. Changes you make in a demo home are lost when you reset it.</p>`)}
-function dmBar(j){const k=dmOf(j);if(!k)return'';const x=DEMO[k],n=dmAt(j),N=x.cps.length,fill=k==='p'&&n===3&&!has(j.v.cfm_post);
+function dmDlg(){bkDlg(`<h3>Demo homes</h3><p class="muted">Tap a checkpoint to open that home there, ready to show. It starts fresh each time.</p>${Object.entries(DEMO).map(([k,x])=>{const j=jobs.find(y=>y.id===dmId(k)&&y.demo),at=j?dmAt(j):-1;return`<div class="dmh"><h4>${esc(x.t)}</h4><p class="muted">${esc(x.s)}${dmGo(k)?` Planned at ${money(dmTot(dmBuild(k,1)))}.`:''}</p><ol>${x.cps.map((c,n)=>`<li><button type="button" class="g" data-dm="${k}|${n}" ${n===at?'aria-current="step"':''}><i>${n+1}</i><span>${esc(c)}</span></button></li>`).join('')}</ol></div>`}).join('')}<div class="row"><button type="button" data-dmall>Reset all ${dmN()}</button>${jobs.some(x=>x.demo)?'<button type="button" class="g" data-dmaway>Put them away</button>':''}<button class="g" data-x>Close</button></div><p class="muted" style="margin:12px 0 0">Your own audits are never touched. Changes you make in a demo home are lost when you reset it.</p>`)}
+function dmBar(j){const k=dmOf(j);if(!k)return'';const x=DEMO[k],n=dmAt(j),N=x.cps.length,fill=dmGo(k)&&n===3&&!has(j.v.cfm_post);
+ const old=j.dv===DMV?'':`<div class="banner warn">This demo home is from before the last update. Tap Start this one over to see the new one.</div>`;
  return`<div class="dmbar" role="region" aria-label="Demo checkpoint"><div class="dmh1"><div class="dmt"><span class="chip">Demo</span><b>Checkpoint ${n+1} of ${N}: ${esc(x.cps[n])}</b></div><div class="row">${n?`<button type="button" class="g" data-dm="${k}|${n-1}" aria-label="Go back to checkpoint ${n}">Back</button>`:''}<button type="button" class="g" data-dm="${k}|${n}">${fill?'Fill in the final numbers':'Start this one over'}</button>${n<N-1?`<button type="button" data-dm="${k}|${n+1}" aria-label="Go to checkpoint ${n+2}">Next checkpoint</button>`:''}<button type="button" class="g" data-demos>All demos</button></div></div>
- <details class="dmf" ${dmShow?'open':''}><summary>What this checkpoint shows</summary><dl>${dmFacts(k,n).map((t,i)=>`<div><dt>${DMQ[i]}</dt><dd>${esc(t)}</dd></div>`).join('')}</dl></details></div>`}
+ ${old}<details class="dmf" ${dmShow?'open':''}><summary>What this checkpoint shows</summary><dl>${dmFacts(k,n,j).map((t,i)=>`<div><dt>${DMQ[i]}</dt><dd>${esc(t)}</dd></div>`).join('')}</dl></details></div>`}
 
 /* ================= state ================= */
 let jobs=LS.get('jobs',null);const lsHad=Array.isArray(jobs)&&jobs.length>0;if(!lsHad)jobs=seed();
@@ -973,7 +996,7 @@ const CUSTOM={
   const done=`<span class="chip ok">${esc(j.status)}</span><span class="muted">Incentive request submitted ${esc(j.subAt||'')}. Ameren / Leidos move it through review in ALEET.</span>`;
   const canRev=canRevise(j);const sn=rrLast(j);
   const life=j.revising?`<div class="f wide" style="flex:1 1 100%"><label class="l" for="p-revWhy">What changed in this revision <span class="req">*</span></label><input id="p-revWhy" data-path="revWhy" value="${esc(j.revWhy)}" placeholder="e.g. customer added HPWH; belly re-measured"></div><button class="a" data-reserve>Submit revised reservation (rev ${(j.rr||[]).length+1})</button><span class="muted">The stage goes back to Awaiting Reservation Approval.</span>`
-   :!j.resAt?`<button class="a" data-reserve>Submit reservation request${o!=='go'?' (walk-away)':''}</button><span class="muted">${o!=='go'?'Walk-aways follow the same two submissions; the audit stipend is the only line.':'Locks prices and planned quantities.'}</span>`
+   :!j.resAt?`<button class="a" data-reserve>Submit reservation request${o!=='go'?' (walk-away)':''}</button><span class="muted">${o!=='go'?`Walk-aways follow the same two submissions; ${wtC(j)?'the audit stipend and the combustion testing are the only lines':'the audit stipend is the only line'}.`:'Locks prices and planned quantities.'}</span>`
    :si<2?wait:si>=3?done
    :o!=='go'?`<button class="a" data-incent>Submit incentive request (walk-away)</button>`
    :!fin?`<button class="a" data-final>Start final scope (as installed)</button><span class="muted">Reservation approved${j.resOkAt?' '+esc(j.resOkAt):''}${j.testOk?' (test approval)':''}. Opens test-out and the installed quantities.</span>`
@@ -981,7 +1004,7 @@ const CUSTOM={
   const reo=isAdmin&&si>=3&&!j.reopen?'<button class="g" data-reopen>Reopen for corrections</button>':'';const resub=j.reopen?`<button class="a" data-resubmit>Resubmit corrected incentive request</button><span class="muted">Reopened for corrections ${esc(String(j.reopen).slice(0,10))}.</span>`:'';
   const stageSel=isAdmin?`<div class="f" style="max-width:360px;margin-top:12px"><label class="l" for="stage-sel">Override ALEET stage (FutEE admin)</label><select id="stage-sel" data-stage>${STAGES.map(x=>`<option ${x===j.status?'selected':''}>${esc(x)}</option>`).join('')}</select><div class="hint">Normally Ameren / Leidos change stages in ALEET as they review. Use this only to mirror or correct it.</div></div>`:'';
   const cmp=changesHTML(j);
-  return`${o==='stop'?'<div class="banner stop">Terminated for safety — no measures. Customer signs; report to the program.</div>':o==='walk'?'<div class="banner stop">Walk-away — measures skipped. Customer still signs.</div>':''}
+  return`${o==='stop'?'<div class="banner stop">Terminated for safety — no measures. Customer signs; report to the program.</div>':o==='walk'?`<div class="banner stop">Walk-away — measures skipped. Customer still signs.${wtC(j)?' The combustion testing is paid with the audit fee.':''}</div>`:''}
   ${hd.map(h=>`<div class="banner warn">Hold: ${esc(h)}</div>`).join('')}
   ${(()=>{const at=o!=='go'?(si>=3?2:j.resAt?1:0):si>=3?3:fin?2:j.resAt&&si>=2&&!j.revising?2:j.resAt?1:0;const T3=o!=='go'?['Sign and submit the walk-away','Incentive request']:['Reservation request','Approval','Final scope and incentive request'];const W=o!=='go'?['Now','Second submission']:[j.revising?'Being revised':j.resAt?`Submitted ${j.resAt}`:'Planned scope and prices',j.resOkAt?`Approved ${j.resOkAt}`:'Ameren / Leidos, in ALEET',si>=3?`Submitted ${j.subAt||''}`:'Test-out and what was installed'];return`<ol class="track" aria-label="Where this job stands">${T3.map((t,i)=>`<li class="${i<at?'done':i===at?'now':''}" ${i===at?'aria-current="step"':''}><i>${i<at?'✓':i+1}</i><span><b>${esc(t)}</b><small>${esc(W[i])}</small></span></li>`).join('')}</ol>`})()}
   <div class="row stage"><span class="muted">ALEET stage</span><span class="chip b">${esc(j.status)}</span><span class="muted">Type</span><span class="chip">${esc(aleetType(j))}</span>${j.testOk?'<span class="chip warn">Test approval</span>':''}</div>
@@ -1158,7 +1181,7 @@ function mePieces(){const m=ME(),lk=LS.get('look','')||'',L=lastUsed(),v=k=>has(
  look:set('look',`<div class="seg" role="group" aria-label="${partT('look')}">${[['','Match the iPad'],['light','Light'],['dark','Dark']].map(([k,t])=>`<button type="button" data-look="${k}" aria-pressed="${lk===k}">${t}</button>`).join('')}</div>`),
  lock:window.MHIGATE?set('lock',window.MHIGATE.settings()):'',
  store:set('store',`<div id="storeslot">${STH}</div>${binHTML()}<div class="row" style="margin-top:12px"><button type="button" class="g" data-reset>Reload sample audits</button></div>`),
- demo:set('demo',`<p>Three made-up homes that open at any stage, from the audit to the payment. Use them to show the app or to practice.</p><div class="row"><button type="button" data-demos>Open the demo homes</button></div>`),
+ demo:set('demo',`<p>Four made-up homes that open at any stage, from the audit to the payment. Use them to show the app or to practice.</p><div class="row"><button type="button" data-demos>Open the demo homes</button></div>`),
  legal:set('legal',`<p>${window.MHIGATE?.agreed()?.at?`You agreed to the terms on ${esc(new Date(window.MHIGATE.agreed().at).toLocaleDateString([],{year:'numeric',month:'long',day:'numeric'}))}.`:'The terms of use for this app.'}</p><div class="row"><button type="button" class="g" data-tou>Read the terms</button></div><p class="muted">Partner names and logos belong to their owners.</p>`),
  tools:tools?set('tools',tools):'',app:app?set('app',app):''}}
 const pieces=v=>v==='dash'?dashPieces():v==='help'?helpPieces():v==='me'?mePieces():homePieces();
@@ -1574,13 +1597,13 @@ function recordCsv(j){j=PJ(j);const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"
  Object.entries(j.terms||{}).forEach(([k,t])=>{if(t)R.push(['Review',{cust:'Customer',ally:'Program Ally',ally2:'Secondary Program Ally'}[k]+' accepted terms',`${t.v} · ${t.at}`])});
  if(has(j.v.done))R.push(['Review','Project completion date',j.v.done]);R.push(['Review','Customer signature',j.sig?.cust?'Signed':'Not signed']);R.push(['Review','Program Ally signature',j.sig?.ally?'Signed':'Not signed']);R.push(['Review','Status',j.status]);
  return R.map(r=>r.map(q).join(',')).join('\n')}
-async function summary(j){j=PJ(j);const lg=await toData(brand.logo),mk=await toData(brand.mark),fl=await toData(brand.implLogo);const v=j.v,r=vent(j),pr=progress(j),tot=(j.scope||[]).reduce((s,l)=>s+lineTotal(j,l),0);const row=(a,b)=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`;
+async function summary(j){j=PJ(j);const lg=await toData(brand.logo),mk=await toData(brand.mark),fl=await toData(brand.implLogo);const v=j.v,r=vent(j),pr=progress(j),tot=(j.scope||[]).reduce((s,l)=>s+lineTotal(j,l),0);const row=(a,b)=>/^(R-)?undefined/.test(b)?'':`<tr><th>${esc(a)}</th><td>${esc(String(b).replace(/ · (R-|HUD )?undefined.*$/,''))}</td></tr>`;
  return`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Audit ${esc(v.pid)}</title><style>body{font:14px/1.45 Arial,sans-serif;max-width:900px;margin:24px auto;padding:0 20px;color:#111}h1{color:${brand.c1};font-size:22px}h2{font-size:16px;border-bottom:3px solid ${brand.c1};padding-bottom:4px;margin-top:22px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left}th{background:#f1f4f8;width:38%}</style></head><body>
  <div style="border-bottom:5px solid ${brand.c2};padding-bottom:8px;display:flex;gap:14px;align-items:center">${lg?`<img src="${lg}" style="height:50px" alt="">`:''}${mk?`<img src="${mk}" style="height:44px" alt="">`:''}${fl?`<img src="${fl}" style="height:36px" alt="">`:''}<span>${esc(brand.org)} · ${esc(brand.prog)}</span></div><h1>Field audit summary — ${esc(v.cname)}</h1><p>${esc(v.addr)}, ${esc(v.city)} ${esc(v.zip)} · Project ${esc(v.pid)} · ${esc(v.adate)} · ${esc(v.ally)} · auditor ${esc(v.auditor)}</p>
  <p><b>Outcome:</b> ${outcome(j)==='go'?'Proceed':outcome(j)==='walk'?'Walk-away':'Safety stop'} · ${pr.errs} open errors · ${pr.warns} warnings${holds(j).length?' · Holds: '+esc(holds(j).join('; ')):''}</p>
  <h2>Home</h2><table>${row('Sections / year / era',`${v.sections} · ${v.year} · ${v.era}`)}${row('Floor area / bedrooms',`${v.area} sq ft · ${v.beds}`)}${row('Heating',`${v.heat} ${v.hyear||''} ${v.hvent||''}`)}${row('Water heater',`${v.whfuel} · ${v.whvent||''} · HUD ${v.whhud}`)}${row('Belly',`${v.belly} · R-${v.bellyR}`)}${row('Attic',`R-${v.attR} · target R-${attTarget(j)}`)}</table>
- <h2>Diagnostics</h2><table>${row('Ambient CO / LEL',`${v.amb_co} ppm · ${v.lel}%`)}${row('CFM50 pre / final',`${v.cfm_pre} / ${v.cfm_post||'—'}`)}${row('Pressure pan initial',Object.entries(v.ppi||{}).map(([k,x])=>k+': '+x).join(', '))}${row('62.2 Qfan',r?fx(Math.max(0,r.qf),1)+' CFM':'—')}${(v.apps||[]).map(a=>row(a.type,(appRes(a)||['',''])[1])).join('')}</table>
- ${outcome(j)==='walk'?`<h2>Walk-away</h2><table>${row('Conditions',[...(v.walk||[]).filter(x=>!/^Other reason/.test(x)),v.walkother?'Other: '+v.walkother:'',v.walkunsafe?'Felt unsafe: '+v.walkunsafe:''].filter(Boolean).join('; '))}${row('What was seen / told',v.walknote||'')}${row('Status',v.walktype||'')}${v.walkfix?row('Needed before return',v.walkfix):''}${v.walkref?row('Referred to',v.walkref):''}${row('Customer informed',v.walkinformed||'')}</table>`:''}
+ <h2>Diagnostics</h2><table>${row('Ambient CO / LEL',`${v.amb_co} ppm · ${v.lel}%`)}${row('CFM50 pre / final',`${v.cfm_pre} / ${v.cfm_post||'—'}`)}${outcome(j)==='go'?row('Pressure pan initial',Object.entries(v.ppi||{}).map(([k,x])=>k+': '+x).join(', '))+row('62.2 Qfan',r?fx(Math.max(0,r.qf),1)+' CFM':'—'):''}${(v.apps||[]).map(a=>row(a.type,(appRes(a)||['',''])[1])).join('')}</table>
+ ${outcome(j)==='walk'?`<h2>Walk-away</h2><table>${row('Conditions',[...(v.walk||[]).filter(x=>!/^Other reason/.test(x)),v.walkother?'Other: '+v.walkother:'',v.walkunsafe?'Felt unsafe: '+v.walkunsafe:''].filter(Boolean).join('; '))}${row('What was seen / told',v.walknote||'')}${(v.walktest||[]).length?row('Testing finished first',v.walktest.join('; ')):''}${row('Status',v.walktype||'')}${v.walkfix?row('Needed before return',v.walkfix):''}${v.walkref?row('Referred to',v.walkref):''}${row('Customer informed',v.walkinformed||'')}</table>`:''}
  ${(()=>{const N=FIELDS.filter(f=>f.t==='ta'&&!/^walk/.test(f.id)&&has(v[f.id]));return N.length?`<h2>Notes</h2><table>${N.map(f=>row(f.l,v[f.id])).join('')}</table>`:''})()}${(()=>{const N=FIELDS.filter(f=>f.own&&f.t!=='ta'&&(f.t==='photo'?(j.p[f.id]||[]).length:has(v[f.id])));return N.length?`<h2>Added questions</h2><table>${N.map(f=>row(f.l,f.t==='photo'?`${j.p[f.id].length} photo(s)`:[].concat(v[f.id]).join('; '))).join('')}</table>`:''})()}
  <h2>Scope</h2><table><tr><th>Measure</th><td><b>Qty · category · total</b></td></tr>${(()=>{const SV=sav(j);return(j.scope||[]).map((l,i)=>{const sv=lineSav(SV,l,i);return row(lineName(l),`${l.q} ${MC[l.code].custom?l.unit||'':MC[l.code].unit} · ${D.CAT[lineCat(l)]} · ${money(lineTotal(j,l))}${sv?` · ${fx(sv.kwh)} kWh · ${fx(sv.thm,1)} therms (${sv.ref})`:''}`)}).join('')+(Object.keys(SV.lines).length?row('Estimated annual savings (IL TRM v15.0)',`${fx(Object.values(SV.lines).reduce((s,x)=>s+x.kwh,0))} kWh · ${fx(Object.values(SV.lines).reduce((s,x)=>s+x.thm,0),1)} therms`):'')})()}${row('Project estimate',money(tot))}</table><p style="font-size:12px;color:#58585a;border-top:1px solid #ccc;padding-top:8px">Made with ${esc(appN())} (prototype) · ${esc(appC())}</p></body></html>`}
 
@@ -1615,10 +1638,10 @@ async function snapshotDoc(j){j=PJ(j);const v=j.v,lg=await toData(brand.logo),mk
  <div class="sub">${esc([v.addr,v.city,v.zip].filter(Boolean).join(', '))} · ${esc(v.county||'—')} County · Project ${esc(v.pid||'—')} · ${esc(v.tier||'')} · ${esc(v.service||'')}<br>${esc(v.ally||'No ally')} · auditor ${esc(v.auditor||'—')} · assessed ${esc(v.adate||'—')}${v.done?` · completed ${esc(v.done)} · paperwork due ${esc(due)}`:''}</div>
  <div class="kpis">${kpi(money(tot),'Project estimate')}${kpi(fx(kwh),'kWh / year')}${kpi(fx(thm,1),'therms / year')}${kpi(fx(mm,1),'MMBtu / year')}${kpi(isFinite(red)?fx(red):isFinite(asq)?'~'+fx(asq):'—',isFinite(red)?'CFM50 reduction (tested)':'CFM50 reduction (estimated)',isFinite(red)&&red<200?'wn':'')}${kpi(pr.errs,'Open errors',pr.errs?'no':'ok')}${kpi(pr.warns,'Warnings',pr.warns?'wn':'ok')}${kpi(phOk+' / '+phReq.length,'Required photos',phOk<phReq.length?'no':'ok')}</div>
  ${hd.map(h=>`<div class="hold">Hold: ${esc(h)}</div>`).join('')}
- <div class="two"><div class="c"><h2>Home</h2><table><tr><th>Type</th><td>${esc([v.sections,v.year,v.era].filter(Boolean).join(' · ')||'—')}</td></tr><tr><th>Size</th><td>${has(v.area)?esc(v.area)+' sq ft':'—'} · ${esc(v.beds||'—')} bed</td></tr><tr><th>Heating</th><td>${esc([v.heat,v.hyear,v.hvent].filter(Boolean).join(' · ')||'—')}</td></tr><tr><th>Cooling</th><td>${esc([v.cool,v.cyear,v.seer?'SEER '+v.seer:''].filter(Boolean).join(' · ')||'—')}</td></tr><tr><th>Water heater</th><td>${esc([v.whfuel,v.whvent,v.whhud?'HUD '+v.whhud:''].filter(Boolean).join(' · ')||'—')}</td></tr><tr><th>Belly</th><td>${esc(v.belly||'—')} · R-${esc(v.bellyR||'?')}</td></tr><tr><th>Attic</th><td>R-${esc(v.attR||'?')} → target R-${attTarget(j)}</td></tr></table></div>
+ <div class="two"><div class="c"><h2>Home</h2><table><tr><th>Type</th><td>${esc([v.sections,v.year,v.era].filter(Boolean).join(' · ')||'—')}</td></tr><tr><th>Size</th><td>${has(v.area)?esc(v.area)+' sq ft':'—'} · ${esc(v.beds||'—')} bed</td></tr><tr><th>Heating</th><td>${esc([v.heat,v.hyear,v.hvent].filter(Boolean).join(' · ')||'—')}</td></tr><tr><th>Cooling</th><td>${esc([v.cool,v.cyear,v.seer?'SEER '+v.seer:''].filter(Boolean).join(' · ')||'—')}</td></tr><tr><th>Water heater</th><td>${esc([v.whfuel,v.whvent,v.whhud?'HUD '+v.whhud:''].filter(Boolean).join(' · ')||'—')}</td></tr>${o==='go'?`<tr><th>Belly</th><td>${esc(v.belly||'—')} · R-${esc(v.bellyR||'?')}</td></tr><tr><th>Attic</th><td>R-${esc(v.attR||'?')} → target R-${attTarget(j)}</td></tr>`:''}</table></div>
  <div class="c"><h2>Envelope (blower door)</h2>${pre>0?bar('Pre',pre,pre,fx(pre)+' · '+ach(pre)+' ACH50','#8a8f8a')+(asq>0?bar('Scoped target',pre-asq,pre,fx(pre-asq)+' · '+ach(pre-asq)+' ACH50',brand.c2):'')+(isFinite(post)?bar('Final',post,pre,fx(post)+' · '+ach(post)+' ACH50',c1):''):'<p class="sub">No blower door reading yet.</p>'}
  ${isFinite(red)?`<p>${fx(red)} CFM50 reduction (${fx(pct(red,pre),1)}%) · ${esc(asTier(red))} · ${money(asPay(red))}</p>`:''}
- <h2 style="margin-top:12px">Ventilation 62.2</h2><p>${r?`Pre: ${fx(Math.max(0,r.qf),1)} CFM required <span class="${r.qf>15?'wn':'ok'}">${r.qf>15?'fan required':'none needed'}</span>`:'Pre: not calculated'}${rp?` · Post: ${fx(Math.max(0,rp.qf),1)} CFM <span class="${rp.qf>15?'wn':'ok'}">${rp.qf>15?'fan required':'none needed'}</span>`:''}</p></div></div>
+ ${o==='go'?`<h2 style="margin-top:12px">Ventilation 62.2</h2><p>${r?`Pre: ${fx(Math.max(0,r.qf),1)} CFM required <span class="${r.qf>15?'wn':'ok'}">${r.qf>15?'fan required':'none needed'}</span>`:'Pre: not calculated'}${rp?` · Post: ${fx(Math.max(0,rp.qf),1)} CFM <span class="${rp.qf>15?'wn':'ok'}">${rp.qf>15?'fan required':'none needed'}</span>`:''}${rp&&/^Yes/.test(v.ventmode||'')&&has(v.ventcfm)?` · Fan put in: ${esc(v.ventcfm)} CFM`:''}</p>`:''}</div></div>
  <div class="two"><div class="c"><h2>Scope by category</h2>${Object.entries(byCat).map(([c,x])=>bar(D.CAT[c]||c,x,tot,money(x))).join('')||'<p class="sub">No measures.</p>'}<table style="margin-top:10px"><tr><th>Measure</th><th>Qty</th><th>Total</th></tr>${L.map(l=>`<tr><td>${esc(lineName(l))}${MC[l.code]?.custom?' <span class="wn">(custom, review)</span>':''}</td><td>${esc(l.q)} ${esc(MC[l.code]?.custom?l.unit||'':MC[l.code]?.unit)}</td><td>${money(lineTotal(j,l))}</td></tr>`).join('')}</table></div>
  <div class="c"><h2>Savings by measure (IL TRM v15.0)</h2>${sl.map(([n,s,m])=>bar(n,m,smax,`${fx(s.kwh)} kWh · ${fx(s.thm,1)} th`,brand.c2)).join('')||'<p class="sub">No savings claimed yet.</p>'}${SV.reduction&&(SV.reduction.heat||SV.reduction.cool)?`<p class="sub">Envelope cuts heating load ${fx(SV.reduction.heat*100,1)}% and cooling ${fx(SV.reduction.cool*100,1)}%.</p>`:''}${SV.notes.map(n=>`<div class="hold">${esc(n)}</div>`).join('')}</div></div>
  <div class="two"><div class="c"><h2>Health & safety</h2><table><tr><th>Ambient CO / LEL</th><td>${esc(v.amb_co||'—')} ppm · ${esc(v.lel||'—')}%</td></tr>${(v.apps||[]).map(a=>{const x=appRes(a);return`<tr><th>${esc(a.type||'Appliance')}</th><td class="${x?.[0]==='bad'?'no':x?.[0]==='ok'?'ok':''}">${esc(x?x[1]:'not tested')}</td></tr>`}).join('')}${has(v.oven_co)?`<tr><th>Oven CO</th><td class="${num(v.oven_co)>225?'no':'ok'}">${esc(v.oven_co)} ppm</td></tr>`:''}<tr><th>H&S issues</th><td>${esc(D.HS.filter(([id])=>v[id]==='Yes').map(([,l])=>l).join('; ')||'None recorded')}</td></tr><tr><th>Moisture / mold</th><td>${esc([v.moist==='Yes'?'Moisture concern':'',v.mold&&v.mold!=='None'?'Mold '+v.mold:''].filter(Boolean).join(' · ')||'None recorded')}</td></tr></table></div>
@@ -1776,7 +1799,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(d.logodef!==undefined){Object.assign(brand,DEFBRAND());LS.set('brand2',brand);applyBrand();brandDlg();render()}});
 const NOSEND='The app does not send anything to Ameren or Leidos. It saves an upload package (.zip) on this iPad, and you put that in the MHI upload folder in SharePoint.';
 const ASK={revise:j=>['Revise the reservation?',['Planned measures, quantities and proposed equipment open again.','Nothing changes for Ameren and Leidos until you resubmit. Then it needs approval again.','You can cancel, and the reserved scope comes back.'],'Start revising'],
- reserve:j=>[j.revising?'Submit the revised reservation?':outcome(j)!=='go'?'Submit the walk-away?':'Submit the reservation request?',[outcome(j)!=='go'?'Records the walk-away and the audit stipend.':'Locks the prices and the planned quantities.',NOSEND,'Next: Ameren and Leidos review it in ALEET. Wait for approval before starting the work.'],'Submit and save package'],
+ reserve:j=>[j.revising?'Submit the revised reservation?':outcome(j)!=='go'?'Submit the walk-away?':'Submit the reservation request?',[outcome(j)!=='go'?`Records the walk-away and the audit stipend${wtC(j)?', with the combustion testing':''}.`:'Locks the prices and the planned quantities.',NOSEND,'Next: Ameren and Leidos review it in ALEET. Wait for approval before starting the work.'],'Submit and save package'],
  final:j=>['Start the final scope?',['Opens the Test-out page for everything measured after the work.','Installed quantities start as planned, so you only change what was different.','The reservation stays on record. Do this once the work is done.'],'Start final scope'],
  incent:j=>['Submit the incentive request?',['This is your second and last submission. The audit is read-only after this.',NOSEND,'Next: Ameren and Leidos review it in ALEET and move it toward payment.'],'Submit and save package'],
  resubmit:j=>['Resubmit the corrected incentive request?',['The audit is read-only again after this.',NOSEND],'Resubmit and save package'],
@@ -1787,7 +1810,7 @@ async function doStep(k){const j=J();$('#dlg').close();snackOff();
  if(k==='reset'){jobs=jobs.filter(x=>!x.sample||x.demo).concat(seed());save();toast('Sample audits reloaded');return render()}
  if(!j)return;if(k==='revise'){if(!canRevise(j))return;j.revising=1;save();toast('Revising. Make your changes, then resubmit on Review');posSave();S.step='scope';j.step='scope';return render()}
  if(k!=='final'&&k!=='unlock'&&progress(j).errs)return;
- if(k==='reserve'){const rev=!!j.revising;if(rev&&!has(j.revWhy))return;if(outcome(j)!=='go'&&!j.scope.some(l=>l.code==='FEE-AUD'))j.scope.push({code:'FEE-AUD',q:1});
+ if(k==='reserve'){const rev=!!j.revising;if(rev&&!has(j.revWhy))return;if(outcome(j)!=='go')feeLines(j).forEach(({code})=>{if(!j.scope.some(l=>l.code===code))j.scope.push({code,q:1})});
   j.scope.forEach(l=>{const m=MC[l.code];if(m&&!m.custom&&!m.tiered&&!m.money&&!has(l.lk))l.lk=m.price});if(!j.asLk)j.asLk={...CFG.as};
   (j.rr=j.rr||[]).push(rrSnap(j,rev?j.revWhy:''));j.revising=0;j.revWhy='';j.resAt=today();j.resPy=j.resPy||CFG.py;j.status='Awaiting Reservation Approval';delete j.resOkAt;delete j.testOk;save();toast(rev?`Revised reservation submitted (rev ${j.rr.length})`:'Reservation submitted, prices locked');render();await SYNC.send(j);return render()}
  if(k==='resubmit'){(j.stageLog=j.stageLog||[]).push({to:'Corrected incentive request',at:new Date().toISOString()});j.reopen=0;j.status='Awaiting Incentive Approval';j.subAt=today();save();render();await SYNC.send(j);return render()}
@@ -1818,7 +1841,7 @@ async function boot(d={},hot){await idbOpen();imgLoad();let k=await kvGet('jobs'
  else if(idb){dbOk=true;kvPut('jobs',jobs)}
  try{navigator.storage?.persisted?.().then(p=>{persisted=!!p})}catch(e){}if(d.view&&!SCRN[d.view]&&!(d.view==='page'&&LAY)&&!jobs.some(j=>j.id===d.id))S={view:'home',id:null,step:'job'};render();goY(d.y);saveBar();storeNow();window.MHIGATE?.ready({brand,skip:hot,inJob:()=>['audit','qci'].includes(S.view)&&!EDT?.on,where:()=>{const j=['audit','qci'].includes(S.view)&&!EDT?.on?J():null;return j?`You were on ${esc0(j.v.cname||'a new audit')}${S.view==='audit'?', '+(STEPS.find(x=>x.id===S.step)?.t||''):''}.`:''},home(){posSave();atSave();S={view:'home',id:null,step:'job'};render()},redraw(){if(onFront())render_()},relook(){brandNow()},toast})}
 const esc0=v=>String(v);
-if(location.hostname==='localhost')window.__t={DEMO,dmBuild,dmOpen,dmAt,dmFacts,mainGo,mainHTML,SCR,PARTS,prefill,POS,get bin(){return bin},worked,boxes,seenArea,keepSeen,nextStep,jobGroup,trackCsv,diffPaths,get S(){return S},isBlankMsg,render,go(id,step){S={view:'audit',id,step};render()},eqMem,eqSt,earlyPost,outcome,flush,backupAll,bkRead,bkAdd,cleanJob,migrate,issText,STEPS,CUSTOM,seed,phBad,zipBlob,rrSnap,changesCsv,qaFlags,csv,recordCsv,summary,snapshotDoc,qciDoc,J,issues,sav,PJ,milePay,tripPay,qiOk,progress,get CFG(){return CFG},get jobs(){return jobs},SID,FIELDS,get FHID(){return FHID},BSTEPS,BFLD,BSEC,layNorm,layUse,layIn,noPlace,layHide,layReq,secLock,blkHTML,chData,inkOn,ratio,editorOpen,get EDT(){return EDT},get LAY(){return LAY},get LIVE(){return LIVE},get brand(){return brand},get db(){return dbh},set db(v){dbh=v},IMGS};
+if(location.hostname==='localhost')window.__t={DEMO,dmBuild,dmTot,dmOpen,dmAt,dmFacts,mainGo,mainHTML,SCR,PARTS,prefill,POS,get bin(){return bin},worked,boxes,seenArea,keepSeen,nextStep,jobGroup,trackCsv,diffPaths,get S(){return S},isBlankMsg,render,go(id,step){S={view:'audit',id,step};render()},eqMem,eqSt,earlyPost,outcome,flush,backupAll,bkRead,bkAdd,cleanJob,migrate,issText,STEPS,CUSTOM,seed,phBad,zipBlob,rrSnap,changesCsv,qaFlags,csv,recordCsv,summary,snapshotDoc,qciDoc,J,issues,sav,PJ,milePay,tripPay,qiOk,progress,get CFG(){return CFG},get jobs(){return jobs},SID,FIELDS,get FHID(){return FHID},BSTEPS,BFLD,BSEC,layNorm,layUse,layIn,noPlace,layHide,layReq,secLock,blkHTML,chData,inkOn,ratio,editorOpen,get EDT(){return EDT},get LAY(){return LAY},get LIVE(){return LIVE},get brand(){return brand},get db(){return dbh},set db(v){dbh=v},IMGS};
 moveInit();swipeInit();
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
