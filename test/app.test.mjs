@@ -53,3 +53,10 @@ test('settings: hidden, then this iPad only; the settings file gives every iPad 
 test('every step of every sample opens with nothing broken', async () => {
   const d = await new IPad().open(); for (const id of ['sample-a', 'sample-b', 'sample-c']) { await d.tap(`.job [data-open="${id}"]`); for (const s of d.$$('.rail [data-step]').map(b => b.dataset.step)) { await d.step(s); assert(!/undefined|NaN|\[object/.test(d.txt()), id + ' ' + s) } await d.tap('[data-home]') } clean(d); await d.close();
 });
+test('two companies on a job: each step can say who did it, and one company sees nothing extra', async () => {
+  const d = await new IPad({offline: true}).open(); await d.tap('[data-new]'); await d.step('mech'); assert.equal(d.$('.whoby'), null);
+  await d.step('job'); await d.tap('[data-seg="ally2role"][data-v="Subcontractor to prime"]'); await d.type('[data-f="ally2"]', 'Other'); await sleep(100); await d.type('[data-f="ally2name"]', 'Second Example'); await sleep(900);
+  await d.step('mech'); const b = () => d.$$('[data-who]'); assert.equal(b().length, 2); assert.equal(b()[0].getAttribute('aria-pressed'), 'true');
+  await d.tap(b()[1]); assert.equal(b()[1].getAttribute('aria-pressed'), 'true'); await d.step('review'); assert.match(d.txt('#who'), /Second Example \(subcontractor\)Audit: Mechanicals/);
+  await d.open(); await d.step('mech'); assert.equal(b()[1].getAttribute('aria-pressed'), 'true'); clean(d); await d.close();
+});

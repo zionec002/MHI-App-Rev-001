@@ -1,1 +1,1 @@
-window.MHIVERSION = "781c73d2b2";
+window.MHIVERSION = "a452e31555";
