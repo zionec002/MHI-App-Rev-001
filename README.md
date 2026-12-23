@@ -69,7 +69,7 @@ An audit keeps the prices it was locked with, whatever changes later.
 
 ## Hosting
 
-Any host that serves `docs/` over https works, at the top of an address or in a subfolder. On GitHub Pages: **Settings, Pages, Deploy from a branch, main, /docs**. Pages is off until the owner switches it on. Anyone with the address can open a page hosted there, even when the repository is private, so check what is in `docs/` first. The app asks search engines not to list it, which is a request and not a lock.
+Any host that serves `docs/` over https works, at the top of an address or in a subfolder. On GitHub Pages: **Settings, Pages, Deploy from a branch, field-audit-app, /docs**. A free account can turn Pages on only once the repository is public. Pages is off until the owner switches it on. Anyone with the address can open a page hosted there, even when the repository is private, so check what is in `docs/` first. The app asks search engines not to list it, which is a request and not a lock.
 
 For a real sign-in in front of the app, host the same `docs/` folder behind a service that checks who is opening it, such as Cloudflare Access.
 
