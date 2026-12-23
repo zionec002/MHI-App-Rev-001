@@ -290,7 +290,7 @@ html{background:var(--bg);--sat:env(safe-area-inset-top,0px);--top:max(var(--sat
 .band .bm{flex:none;width:32px;height:32px}.band .bm svg{display:block;width:100%;height:100%}
 .band .bn{flex:none;line-height:1.1}.band .bn b,#gate h1 i{font-style:normal}
 .band .bn b{font-size:calc(18px*var(--fk,1));font-weight:700;letter-spacing:-.01em;color:var(--ink);white-space:nowrap}.band .bn b i{font-style:normal;color:var(--brand)}
-.band .tag{white-space:nowrap}.band .tag.cn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:220px;background:none;padding:0 0 0 10px;border-radius:0;border-left:1.5px solid var(--line);color:var(--ink);font-weight:500;font-size:calc(15px*var(--fk,1))}
+.band .tag{white-space:nowrap}.band .tag.cn{display:block;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:220px;background:none;padding:0 0 0 10px;border-radius:0;border-left:1.5px solid var(--line);color:var(--ink);font-weight:500;font-size:calc(15px*var(--fk,1))}
 .band button{flex:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;min-height:44px;padding:8px 14px;white-space:nowrap}.band .in:has(>button){padding-left:5px}
 .plate{display:inline-flex;align-items:center;justify-content:center;gap:16px;background:#fff;border-radius:12px;padding:6px 14px;flex:none}.plate img{display:block;width:auto;height:28px;max-width:130px;object-fit:contain}.plate img.pmark{height:32px}.plate img.pimpl{height:26px}
 .band .plate{gap:12px;padding:3px 12px;margin-right:-9px;border-radius:999px;min-height:34px}.band .plate img{height:20px;max-width:92px}.band .plate img.pmark{height:26px}.band .plate img.pimpl{height:19px}
@@ -298,7 +298,7 @@ html{background:var(--bg);--sat:env(safe-area-inset-top,0px);--top:max(var(--sat
 /* the iPad's own clock and battery row: page color behind it, so nothing scrolled shows through */
 body::before{content:"";position:fixed;left:0;right:0;top:0;height:var(--sat);background:var(--bg);z-index:17;pointer-events:none}
 #savebar{padding-top:var(--sat)}#savebar:not([hidden])~.band,#upbar~.band{margin-top:10px}#upbar{top:var(--sbh,0px);padding-top:var(--sat)}#savebar:not([hidden])~#upbar{padding-top:0}
-main{padding-top:16px}.proto{display:inline-block;margin-left:8px;font-weight:500;vertical-align:1px}
+main{padding-top:16px}.proto{display:inline-block;margin-left:8px;font-weight:500;vertical-align:1px;background:var(--line);color:var(--ink)}
 /* inside an audit: the banner keeps clear of the steps on the left; upright, it sits on a plain strip right above the row of steps */
 .rail,#savebar:not([hidden])~main .rail{top:calc(var(--bdt) + 2px);max-height:calc(100vh - var(--bdt) - 14px)}
 body.inaud .band .plate{display:none}
@@ -332,7 +332,7 @@ body.eding .band{position:static}
 /* ---- the drawing on Home: always the whole home, in the middle of the space it has ---- */
 .hero .hart svg{position:absolute;inset:0}
 @media(min-width:1000px){.hero.first .hart svg.hm{left:42%;width:58%}}
-.nowjob.hero .hart svg.sky{display:none}.nowjob.hero .hart{opacity:.2}.nowjob.hero .hart svg.hm{left:auto;right:0;width:min(60%,560px)}
+.nowjob.hero .hart svg.sky{display:none}.nowjob.hero .hart{opacity:.2}.nowjob.hero .hart svg.hm{left:auto;right:0;width:min(60%,560px)}@media(min-width:1000px){.nowjob.hero .hart svg.hm{right:232px;width:430px}}
 .legal p{margin:0 0 10px}
 </style>
 <script src="labels.js"></script>

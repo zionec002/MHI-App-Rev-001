@@ -76,6 +76,12 @@ Each iPad can have its own four-digit passcode, chosen on the first open or late
 
 It keeps other people out of the app on that iPad. It does not scramble the saved audits, so the iPad's own passcode should stay on too. A forgotten passcode is replaced after a 10 minute wait, and the audits stay as they were.
 
+## Name, logos and terms
+
+- **The name and the copyright line** are set in one place, near the top of `docs/gate.js`. The app editor can also change them on one iPad. An icon that is already on a Home Screen keeps its old name and picture until it is removed and added again. Back up every audit first.
+- **Partner logos** are not in this repository. They come from the program file, and a small floating banner, the loading screen, the welcome and the reports show them once it is loaded. Another program can use its own logos the same way.
+- **The terms of use** are shown once on each iPad, before the first welcome, and stay readable in **Settings**. They are a draft for a company to review, not legal advice. The wording is in `docs/gate.js`. Raising the `TV` number there makes every iPad ask again.
+
 ## Hosting
 
 Any host that serves `docs/` over https works, at the top of an address or in a subfolder. On GitHub Pages: **Settings, Pages, Deploy from a branch, field-audit-app, /docs**. A free account can turn Pages on only while the repository is public. Anyone with the address can open a page hosted there, even when the repository is private, so check what is in `docs/` first. The app asks search engines not to list it, which is a request and not a lock.

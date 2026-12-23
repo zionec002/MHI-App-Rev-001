@@ -1061,7 +1061,7 @@ function mePieces(){const m=ME(),lk=LS.get('look','')||'',L=lastUsed(),v=k=>has(
  look:set('look',`<div class="seg" role="group" aria-label="${partT('look')}">${[['','Match the iPad'],['light','Light'],['dark','Dark']].map(([k,t])=>`<button type="button" data-look="${k}" aria-pressed="${lk===k}">${t}</button>`).join('')}</div>`),
  lock:window.MHIGATE?set('lock',window.MHIGATE.settings()):'',
  store:set('store',`<div id="storeslot">${STH}</div>${binHTML()}<div class="row" style="margin-top:12px"><button type="button" class="g" data-reset>Reload sample audits</button></div>`),
- legal:set('legal',`<p>${window.MHIGATE?.agreed()?`You agreed to the terms on ${esc(new Date(window.MHIGATE.agreed().at).toLocaleDateString([],{year:'numeric',month:'long',day:'numeric'}))}.`:'The terms of use for this app.'}</p><div class="row"><button type="button" class="g" data-tou>Read the terms</button></div><p class="muted">${esc(appC())}. Partner names and logos belong to their owners.</p>`),
+ legal:set('legal',`<p>${window.MHIGATE?.agreed()?.at?`You agreed to the terms on ${esc(new Date(window.MHIGATE.agreed().at).toLocaleDateString([],{year:'numeric',month:'long',day:'numeric'}))}.`:'The terms of use for this app.'}</p><div class="row"><button type="button" class="g" data-tou>Read the terms</button></div><p class="muted">${esc(appC())}. Partner names and logos belong to their owners.</p>`),
  tools:tools?set('tools',tools):'',app:app?set('app',app):''}}
 const pieces=v=>v==='dash'?dashPieces():v==='help'?helpPieces():v==='me'?mePieces():homePieces();
 const mainHTML=v=>{const PC=pieces(v);return(v==='home'?tabsHTML():`<h1 class="pgh">${SCRN[v]}</h1>`)+(LAY?flowHTML(LAY[v],PC):PARTS[v].map(k=>PC[k]).join('\n '))};
