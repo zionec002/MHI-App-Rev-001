@@ -1,6 +1,6 @@
 // Keeps the whole app on the iPad so it opens with no signal.
 // VERSION and FILES are filled in by tools/stamp.mjs. Run it after any change, or iPads keep the old version.
-const VERSION = "b77a9656b0";
+const VERSION = "57d81c5c48";
 const FILES = [
  "app.js",
  "config.json",
