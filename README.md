@@ -63,12 +63,18 @@ Never add the program file, a backup, an audit package or a workbook here. `.git
 
 There is no sign-in, so the app cannot know who is using it. That leads to these rules:
 
-- **Owner tools** at the top of Home shows the **App editor** and **Program settings** on that iPad.
+- **Owner tools** at the end of Settings shows the **App editor** and **Program settings** on that iPad.
 - Changes made under **Program settings** in the app stay on that one iPad.
 - Changes published in the **App editor** stay on that one iPad too.
 - The official settings are `docs/config.json`: prices, and the layout with its pictures. Only someone who can change this repository can change them. To update them, save the settings file from the app, put it here as `docs/config.json`, and commit. iPads pick it up the next time they have signal, and no new stamp is needed.
 
 An audit keeps the prices it was locked with, whatever changes later.
+
+## Passcode
+
+Each iPad can have its own four-digit passcode, chosen on the first open or later in **Settings**. The app asks for it on every open and after a while away. It is never sent anywhere and never in this repository: the iPad keeps only a salted check of it.
+
+It keeps other people out of the app on that iPad. It does not scramble the saved audits, so the iPad's own passcode should stay on too. A forgotten passcode is replaced after a 10 minute wait, and the audits stay as they were.
 
 ## Hosting
 

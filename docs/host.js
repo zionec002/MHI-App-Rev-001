@@ -9,7 +9,7 @@ const set = (k, v) => { try { v === null ? localStorage.removeItem('mhiaudit.' +
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 let app = null;                       // set by app.js once it has started
 const toast = t => app ? app.toast(t) : 0;
-const redraw = () => { if (app && app.view === 'home') app.render() };
+const redraw = () => { if (app) app.redraw() };
 
 /* ---------- the program file: ally list, program terms, logos and known equipment, kept out of the code ---------- */
 // Loaded once on each iPad from a file the program owner keeps. Everything in it is checked, because a file can come from anywhere.
@@ -86,7 +86,7 @@ if (!window.claude) window.claude = {use: async n => n === 'downloads' ? downloa
 const onHome = () => navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 let ready = false, waiting = null;
 function updateBar() {
-  let b = $('#upbar'); if (!waiting) { if (b) b.remove(); return }
+  if (window.MHIGATE) window.MHIGATE.upd(!!waiting); let b = $('#upbar'); if (!waiting) { if (b) b.remove(); return }
   if (!b) { b = document.createElement('div'); b.id = 'upbar'; b.setAttribute('role', 'status'); document.body.insertBefore(b, $('#app')) }
   b.innerHTML = '<div class="in"><span>A new version of the app is ready. Your audits stay as they are.</span><button type="button" data-hostupdate>Update now</button></div>';
 }
@@ -108,6 +108,7 @@ if ('serviceWorker' in navigator) {
 
 /* ---------- what the app shows only in this version ---------- */
 const HOST = window.MHIHOST = {
+  lock: true, // this version has no sign-in, so it offers a passcode (gate.js)
   page: 'the field audit app',
   shared: 'this iPad only',
   saved: 'Pricing saved on this iPad',
@@ -120,25 +121,24 @@ const HOST = window.MHIHOST = {
     if (!window.TERMS || window.TERMS.practice) L.push('<div class="banner warn hostcard"><span><b>Practice copy.</b> The program’s terms, ally list and logos aren’t loaded yet. Load your program file once on this iPad.</span><button type="button" class="g" data-hostpack>Load program file</button></div>');
     return L.join('');
   },
-  about: () => `<h3 style="margin-top:20px">This iPad</h3><ul class="hostlist">
+  about: () => `<ul class="hostlist">
    <li>${ready ? '✓ Ready to open with no signal' : 'Not ready for no signal yet. Keep the app open with signal for a moment.'}</li>
    <li>${onHome() ? '✓ Opened from the Home Screen' : 'Opened in a browser tab, not from the Home Screen'}</li>
    <li>${pack ? `✓ Program file loaded${pack.made ? ' (' + esc(pack.made) + ')' : ''}` : 'No program file loaded'}</li>
    <li>Version <span id="ver">${esc(window.MHIVERSION || '')}</span></li></ul>
    <p class="muted" style="max-width:70ch">Audits and photos are saved on this iPad only. Nothing is sent anywhere unless you save or share a file. Back up before you delete the app, because deleting it removes its audits.</p>
-   <div class="row"><button type="button" class="g" data-hostpack>Load program file</button><button type="button" class="g" data-hostowner aria-pressed="${isOwner()}">${isOwner() ? 'Hide App editor and Program settings' : 'Show App editor and Program settings'}</button></div>
-   <p class="muted" style="max-width:70ch">There is no sign-in yet, so anyone using this iPad can show the App editor and Program settings. They change this iPad only.</p>`,
+   <div class="row"><button type="button" class="g" data-hostpack>Load program file</button>${isOwner() ? '<button type="button" class="g" data-hostowner>Hide owner tools</button>' : ''}</div>`,
   admin: () => `<div class="banner info hostcard"><span><b>Settings file.</b> ${localDocs().length ? 'This iPad has its own settings.' : 'This iPad uses the settings that came with the app.'}</span><span class="row"><button type="button" class="g" data-hostcfgsave>Save settings file</button><button type="button" class="g" data-hostcfgload>Load settings file</button>${localDocs().length ? '<button type="button" class="g" data-hostcfgclear>Use the app’s own settings</button>' : ''}</span></div>`,
-  owner: () => isOwner() ? '' : '<button type="button" data-hostask>Owner tools</button>',
+  owner: () => isOwner() ? '' : '<p class="muted">Change the screens, the look and the prices. Changes stay on this iPad.</p><div class="row"><button type="button" class="g" data-hostask>Show owner tools</button></div>',
   edNote: '<b>Changes stay on this iPad, even after you publish.</b> To give them to every iPad, open Program settings and save the settings file. It then goes in the app’s code as config.json.',
   ready: a => { app = a },
   readPack
 };
 
-const setOwner = v => { set('settingsOn', v); app.setAdmin(v); toast(v ? 'App editor and Program settings are at the top of Home' : 'App editor and Program settings are hidden') };
+const setOwner = v => { set('settingsOn', v); app.setAdmin(v); toast(v ? 'Owner tools are on in Settings' : 'Owner tools are hidden') };
 function askOwner() {
   let d = $('#hostown'); if (!d) { d = document.createElement('dialog'); d.id = 'hostown'; document.body.appendChild(d) }
-  d.innerHTML = '<div class="dlg"><h3>Show owner tools on this iPad?</h3><p>App editor changes the screens, and Program settings changes the prices. Both then show at the top of Home.</p><p class="muted">Changes stay on this iPad until your settings file goes in the app’s code. You can hide the tools again under About this app.</p><div class="row" style="margin-top:14px"><button type="button" id="own-yes">Show owner tools</button><button type="button" class="g" id="own-no">Not now</button></div></div>';
+  d.innerHTML = '<div class="dlg"><h3>Show owner tools on this iPad?</h3><p>App editor changes the screens, and Program settings changes the prices. Both then show here in Settings.</p><p class="muted">Changes stay on this iPad until your settings file goes in the app’s code. You can hide the tools again in Settings, under This iPad.</p><div class="row" style="margin-top:14px"><button type="button" id="own-yes">Show owner tools</button><button type="button" class="g" id="own-no">Not now</button></div></div>';
   $('#own-no').onclick = () => d.close(); $('#own-yes').onclick = () => { d.close(); setOwner(true) };
   if (!d.open) d.showModal();
 }
@@ -164,7 +164,7 @@ HOST.loadSettings = async f => {
 document.addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.hostpack !== undefined) return void HOST.loadPack(await pick('.json,application/json'));
-  if (d.hostowner !== undefined) { setOwner(!isOwner()); const a = $('#about'); if (a) a.open = true; return }
+  if (d.hostowner !== undefined) { setOwner(!isOwner()); return }
   if (d.hostask !== undefined) return askOwner();
   if (d.hostcfgsave !== undefined) { try { await askSave('config.json', new Blob([await HOST.settingsFile()], {type: 'application/json'})) } catch (x) {} return }
   if (d.hostcfgload !== undefined) return void HOST.loadSettings(await pick('.json,application/json'));

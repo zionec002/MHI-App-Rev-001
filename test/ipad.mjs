@@ -27,14 +27,21 @@ export class IPad {
     w.HTMLCanvasElement.prototype.toDataURL = t => 'data:' + (t || 'image/png') + ';base64,iVBORw0KGgo=';
     if (o.before) o.before(w);
     for (const n of names) { const s = w.document.createElement('script'); s.textContent = readFileSync(DOCS + n, 'utf8'); w.document.body.appendChild(s) }
-    await sleep(300); return this;
+    const G = w.MHIGATE; if (G && !o.gate) G.T.min = 0;
+    await sleep(300); if (o.gate) return this;
+    for (let i = 0; i < 40 && G.mode === 'load'; i++) await sleep(50);
+    if (G.mode) await this.tap('#gate [data-gate="go"]', 20); // the welcome, one tap to pass
+    return this;
   }
   async close() { await sleep(450); const l = this.w.localStorage; this.ls = {}; for (let i = 0; i < l.length; i++) this.ls[l.key(i)] = l.getItem(l.key(i)); const w = this.w; this.w = null; w.close() }
   bytes(b) { return new Promise((r, x) => { const f = new this.w.FileReader(); f.onload = () => r(Buffer.from(new Uint8Array(f.result))); f.onerror = x; f.readAsArrayBuffer(b) }) }
   $(s) { return this.w.document.querySelector(s) }
   $$(s) { return [...this.w.document.querySelectorAll(s)] }
   txt(s = '#app') { return (this.$(s)?.textContent || '').replace(/\s+/g, ' ') }
-  async tap(s, ms = 60) { const e = typeof s === 'string' ? this.$(s) : s; assert(e, 'nothing to tap: ' + s); e.dispatchEvent(new this.w.MouseEvent('click', {bubbles: true, cancelable: true})); await sleep(ms) }
+  // the four main screens, by the bar at the bottom
+  main(v) { const b = this.$(`#tabbar [data-tab="${v}"]`); assert(b, 'no bar here'); b.dispatchEvent(new this.w.MouseEvent('click', {bubbles: true, cancelable: true})); return sleep(60) }
+  async tap(s, ms = 60) { if (typeof s === 'string' && !this.$(s) && this.$('body.front')) for (const v of ['home', 'dash', 'help', 'me']) { await this.main(v); if (this.$(s)) break }
+    const e = typeof s === 'string' ? this.$(s) : s; assert(e, 'nothing to tap: ' + s); e.dispatchEvent(new this.w.MouseEvent('click', {bubbles: true, cancelable: true})); await sleep(ms) }
   async type(s, v) { const e = typeof s === 'string' ? this.$(s) : s; assert(e, 'no field: ' + s); e.value = v; for (const t of ['input', 'change']) e.dispatchEvent(new this.w.Event(t, {bubbles: true})); await sleep(15) }
   step(id) { return this.tap(`.rail [data-step="${id}"]`) }
   // what is on this iPad, read from its database

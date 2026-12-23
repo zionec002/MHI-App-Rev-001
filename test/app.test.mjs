@@ -6,7 +6,7 @@ const PACK = {mhiProgramFile: 1, made: '2026-12-22', allies: ['Test Ally One', '
 const clean = d => assert.deepEqual(d.errs, []);
 
 test('first visit: explains the Home Screen and the practice copy, and shows samples', async () => {
-  const d = await new IPad().open(); assert.match(d.txt(), /Add this app to your Home Screen/); assert.match(d.txt(), /Practice copy/); assert.equal(d.$$('.job').length, 3); assert.equal(d.$('[data-admin]'), null, 'settings are hidden'); assert(!/undefined|NaN|claude/i.test(d.txt()+d.txt('#band'))); clean(d);
+  const d = await new IPad().open(); assert.match(d.txt(), /Add this app to your Home Screen/); assert.match(d.txt(), /Practice copy/); assert.equal(d.$$('.job').length, 3); assert.equal(d.$('[data-admin]'), null, 'program settings are hidden'); await d.main('me'); assert.equal(d.$('[data-admin]'), null); await d.main('home'); assert(!/undefined|NaN|claude/i.test(d.txt()+d.txt('#band'))); clean(d);
   await d.open({homeScreen: true}); assert(!/Add this app to your Home Screen/.test(d.txt())); clean(d); await d.close();
 });
 test('an audit is there after closing the app, with no signal, at the same step', async () => {
@@ -23,7 +23,7 @@ test('looking through a new audit makes no errors; a step filled in part and pas
 test('a deleted audit can be put back, also after closing the app', async () => {
   const d = await new IPad().open(); await d.tap('[data-new]'); await d.type('[data-f="cname"]', 'Come Back'); await sleep(800); await d.tap('[data-home]'); await sleep(200);
   const b = [...d.$$('.job')].find(x => /Come Back/.test(x.textContent)).querySelector('[data-del]'); await d.tap(b); assert.match(d.txt('#dlg'), /Delete Come Back\?/); await d.tap('[data-delok]', 500);
-  assert(![...(await d.jobs())].some(j => j.v.cname === 'Come Back')); await d.close(); await d.open(); await sleep(200); assert.match(d.txt('#bin'), /Come Back/); await d.tap('[data-binback]', 500); assert((await d.jobs()).some(j => j.v.cname === 'Come Back')); clean(d); await d.close();
+  assert(![...(await d.jobs())].some(j => j.v.cname === 'Come Back')); await d.close(); await d.open(); await sleep(200); await d.main('me'); assert.match(d.txt('#bin'), /Come Back/); await d.tap('[data-binback]', 500); assert((await d.jobs()).some(j => j.v.cname === 'Come Back')); clean(d); await d.close();
 });
 test('test-out stays locked until the final scope is started', async () => {
   const d = await new IPad().open(); await d.tap('[data-new]'); await d.step('install'); assert.match(d.txt(), /Locked until the work is done/); assert(!d.$('#f-cfm_post')); await d.step('bd'); assert(!d.$('#f-cfm_post')); clean(d); await d.close();
@@ -44,9 +44,9 @@ test('program file: adds allies, terms, logo and equipment, and stays after clos
   assert(!/Practice copy/.test(d.txt())); await d.tap('[data-new]'); const o = [...d.$('[data-f="ally"]').options].map(x => x.textContent); assert(o.includes('Test Ally One')); assert(!o.includes('Sample Energy Services')); assert(d.$('#band img.logo')); assert.equal(d.w.TERMS.version, 'Test terms 1'); assert.equal(d.w.D.EQLIB.length, 1); clean(d); await d.close();
 });
 test('settings: hidden, then this iPad only; the settings file gives every iPad the same prices', async () => {
-  const d = await new IPad().open(); await d.tap('[data-hostowner]'); await d.tap('[data-admin]'); assert.match(d.txt(), /change this iPad only/); const pr = d.$('[data-adm="EE-BELLY|price"]'); assert.equal(pr.value, '3.65'); await d.type(pr, '4.25'); await d.tap('[data-admsave]', 200);
-  await d.open(); assert(d.$('[data-admin]'), 'still shown after closing'); await d.tap('[data-admin]'); assert.equal(d.$('[data-adm="EE-BELLY|price"]').value, '4.25'); await d.tap('[data-hostcfgsave]'); const f = await d.take(); assert.equal(f.name, 'config.json'); const c = JSON.parse(f.buf); assert.equal(+c['config/pricing'].prices['EE-BELLY'].price, 4.25); clean(d); await d.close();
-  const e = await new IPad({config: c}).open(); await e.tap('[data-hostowner]'); await e.tap('[data-admin]'); assert.equal(e.$('[data-adm="EE-BELLY|price"]').value, '4.25'); assert.match(e.txt(), /the app’s own settings file/);
+  const d = await new IPad().open(); await d.tap('[data-hostask]'); await d.tap('#own-yes'); await d.tap('[data-admin]'); assert.match(d.txt(), /change this iPad only/); const pr = d.$('[data-adm="EE-BELLY|price"]'); assert.equal(pr.value, '3.65'); await d.type(pr, '4.25'); await d.tap('[data-admsave]', 200);
+  await d.open(); await d.main('me'); assert(d.$('[data-admin]'), 'still shown after closing'); await d.tap('[data-admin]'); assert.equal(d.$('[data-adm="EE-BELLY|price"]').value, '4.25'); await d.tap('[data-hostcfgsave]'); const f = await d.take(); assert.equal(f.name, 'config.json'); const c = JSON.parse(f.buf); assert.equal(+c['config/pricing'].prices['EE-BELLY'].price, 4.25); clean(d); await d.close();
+  const e = await new IPad({config: c}).open(); await e.tap('[data-hostask]'); await e.tap('#own-yes'); await e.tap('[data-admin]'); assert.equal(e.$('[data-adm="EE-BELLY|price"]').value, '4.25'); assert.match(e.txt(), /the app’s own settings file/);
   await e.open({offline: true}); await e.tap('[data-admin]'); assert.equal(e.$('[data-adm="EE-BELLY|price"]').value, '4.25', 'kept with no signal'); clean(e);
   await e.open({config: {}}); await e.tap('[data-admin]'); assert.equal(e.$('[data-adm="EE-BELLY|price"]').value, '3.65', 'back to built in when the file is emptied'); assert.equal(await e.w.MHIHOST.loadSettings(e.file('{"config/pricing":{"prices":{"EE-BELLY":{"price":"abc"}}}}', 'c.json')), false); clean(e); await e.close();
 });
