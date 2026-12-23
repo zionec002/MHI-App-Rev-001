@@ -281,6 +281,8 @@ button.big{border-radius:999px}
 .setrow{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin:0 0 14px}.setrow .seg{flex:1 1 320px}.setc .seg button{background:var(--bg)}.setc .seg button[aria-pressed=true]{background:var(--brand)}
 /* ---- in an audit: the same rounded bar, in its own place under the step so it never covers a box ---- */
 .footer{border:1px solid var(--line);border-radius:calc(24px*var(--rk,1));padding:8px;margin:28px 0 0;bottom:calc(10px + env(safe-area-inset-bottom));box-shadow:0 8px 30px rgba(0,0,0,.16)}.footer button{border-radius:999px;min-width:110px}
+/* the ring around a box you were sent to has to show on a dark screen too */
+@supports (color:light-dark(#000,#fff)){button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible,[data-tipk]:focus-visible{outline-color:light-dark(var(--acc),#9db4ff)}.fxhl{--acc:light-dark(#26378a,#9db4ff)}.hostcard button.g{border-color:light-dark(var(--line),#8a7a66)}}
 </style>
 <script src="labels.js"></script>
 </head>
