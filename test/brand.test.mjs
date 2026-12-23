@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {IPad, sleep} from './ipad.mjs';
 const PNG = 'data:image/png;base64,iVBORw0KGgo=', YEAR = new Date().getFullYear(), COPY = new RegExp('© 2026' + (YEAR > 2026 ? '-' + YEAR : '') + ' Audit Go\\. All rights reserved\\.');
 const clean = d => assert.deepEqual(d.errs, []);
-const mode = async (d, m) => { for (let i = 0; i < 160 && d.w.MHIGATE.mode !== m; i++) await sleep(25); assert.equal(d.w.MHIGATE.mode, m) };
+const mode = async (d, m) => { for (let i = 0; i < 320 && d.w.MHIGATE.mode !== m; i++) await sleep(25); assert.equal(d.w.MHIGATE.mode, m) };
 
 test('loading: the name, the year, and the whole home in its own centered picture', async () => {
   const d = new IPad({gate: 1}); await d.open(); assert.equal(d.w.MHIGATE.mode, 'load'); assert.match(d.txt('#gate h1'), /^Audit Go$/); assert.match(d.txt('#gate'), COPY); assert.match(d.txt('#gate'), /Opening your audits/);

@@ -54,7 +54,7 @@ const $=s=>document.querySelector(s),nm=()=>app?.brand?.title||get('nm',null)?.t
 const get=(k,d)=>{try{const v=localStorage.getItem('mhiaudit.'+k);return v?JSON.parse(v):d}catch(e){return d}};
 const set=(k,v)=>{try{v==null?localStorage.removeItem('mhiaudit.'+k):localStorage.setItem('mhiaudit.'+k,JSON.stringify(v));return true}catch(e){return false}};
 const ses=(k,v)=>{try{if(v===undefined)return JSON.parse(sessionStorage.getItem('mhiaudit.'+k)||'null');sessionStorage.setItem('mhiaudit.'+k,JSON.stringify(v))}catch(e){}return null};
-const T={min:1500,slow:8000,fade:260,flip:1300,reset:6e5,free:5,waits:[30,60,120,300]},now=()=>Date.now();
+const T={min:4200,hold:500,back:1600,slow:9000,fade:260,flip:2500,reset:6e5,free:5,waits:[30,60,120,300]},now=()=>Date.now();
 const lockable=()=>!!window.MHIHOST?.lock&&!!window.crypto?.subtle;
 const code=()=>{const c=lockable()?get('gate',null):null;return c&&typeof c.s==='string'&&typeof c.h==='string'&&c.n>0?c:null};
 const fail=()=>{const f=get('gatef',null)||{};return{n:Number(f.n)||0,t:Number(f.t)||0,r:Number(f.r)||0}};
@@ -91,13 +91,13 @@ const eff=x=>(x===undefined?document.documentElement.dataset.look:x)||(()=>{try{
 const SKY=k=>k==='dark'?'night':'day';
 // the screen has a fixed frame, so the picture carries on while the words under it change
 function frame(){if(!$('#gbody'))g.innerHTML='<div class="gart skybox"></div><div id="gbody"></div><div id="gup"></div>';const a=g.querySelector('.gart');if(!a.firstChild)a.innerHTML=window.MHIART?.('both')||''}
-function sky(k){const s=SKY(k);if(g.dataset.sky===s)return;g.dataset.sky=s;const a=g.querySelector('.gart');if(a&&!calm()){a.classList.remove('turn');void a.offsetWidth;a.classList.add('turn')}[0,500,1000,1500].forEach(t=>setTimeout(tint,t))}
+function sky(k){const s=SKY(k);if(g.dataset.sky===s)return;g.dataset.sky=s;const a=g.querySelector('.gart');if(a&&!calm()){a.classList.remove('turn');void a.offsetWidth;a.classList.add('turn')}for(let t=0;t<3400;t+=300)setTimeout(tint,t)}
 function still(k){g.dataset.still='';g.dataset.sky=SKY(k);void g.offsetWidth;delete g.dataset.still}
 G.eff=eff;
 // light or dark was changed while the app is open: the same sky passes over once. A tap ends it, and what was tapped under it is not pressed
 G.flip=(was,then,md)=>{const go=()=>{then?.();tint()};document.getElementById('flip')?.end();const to=eff(md||'');if(calm()||to===was||G.on)return go();
  const f=document.createElement('div');let did=0,over=0;f.id='flip';f.className='skybox';f.setAttribute('aria-hidden','true');f.dataset.sky=SKY(was);f.innerHTML=window.MHIART?.('both')||'';const mid=()=>{if(!did++)go()};f.end=()=>{if(over++)return;mid();f.remove()};
- document.body.appendChild(f);f.addEventListener('click',e=>{e.stopPropagation();f.end()});void f.offsetWidth;f.classList.add('in');setTimeout(()=>{f.dataset.sky=SKY(to);f.classList.add('turn')},40);setTimeout(mid,240);setTimeout(()=>f.classList.add('out'),T.flip);setTimeout(f.end,T.flip+260)};
+ document.body.appendChild(f);f.addEventListener('click',e=>{e.stopPropagation();f.end()});void f.offsetWidth;f.classList.add('in');setTimeout(()=>{f.dataset.sky=SKY(to);f.classList.add('turn')},40);setTimeout(mid,340);setTimeout(()=>f.classList.add('out'),T.flip);setTimeout(f.end,T.flip+320)};
 g.addEventListener('cancel',e=>e.preventDefault());
 g.addEventListener('close',()=>{if(G.on&&!g.open)try{g.showModal()}catch(e){}});
 const upd=()=>G.waiting?'<button type="button" class="glink" data-hostupdate>Update to the new version</button>':'';
@@ -156,7 +156,7 @@ const stamp=()=>ses('seen',{t:now()});
 G.ready=a=>{app=a;if(a.brand)remember(a.brand);const s=ses('seen'),again=!!s;if(a.skip){stamp();return gone()}
  // the iPad reloaded the page by itself in the middle of an audit: go straight back to it
  if(again&&a.inJob())G.skipWelcome=true;const c=code(),fresh=c&&!(again&&now()-s.t<c.min*6e4);
- const go=()=>{if(!G.next1)return;G.next1=null;if(c&&fresh)return lockFace();if(!c&&lockable()&&!get('gateno',0))return newFace('first');welcome()};G.next1=go;setTimeout(go,Math.max(0,(calm()?Math.min(T.min,600):T.min)-(now()-began)))};
+ const go=()=>{if(!G.next1)return;G.next1=null;if(c&&fresh)return lockFace();if(!c&&lockable()&&!get('gateno',0))return newFace('first');welcome()};G.next1=go;setTimeout(go,Math.max(0,Math.min(T.min,calm()?600:G.skipWelcome?T.back:T.min)-(now()-began)))};
 const remember=b=>{set('nm',b.title||b.own?{t:b.title||'',o:b.own||''}:null);const p=get('pack',null)?.brand||{},l={};['logo','mark','implLogo'].forEach(k=>{const x=b[k];if(x)l[k]=x===p[k]?'pack':x.length<200?x:''});set('pl',l);loadPlate()};
 G.brand=b=>{if(app)app.brand=b;remember(b);tint()};
 // the partner logos on the loading screen: the ones this device showed last time, straight away
@@ -181,11 +181,11 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-gate],[d
  if(k==='newcode'){const f=fail();if(!f.r||f.r+T.reset>now())return forgot();set('gate',null);set('gatef',null);G.note='The passcode was reset on this iPad';return newFace('reset')}
  if(k==='change'||k==='off'){G.next=k==='change'?()=>newFace('me'):()=>{G.off();after=()=>{app?.redraw?.();app?.toast?.('Passcode turned off')};gone()};lockFace();const f=$('.gfoot');if(f)f.innerHTML='<button type="button" class="glink" data-gate="cancel">Cancel</button>';return}});
 // a tap on the loading screen goes on as soon as the app is ready
-g.addEventListener('click',()=>{if(G.mode==='load')G.next1?.()});
+g.addEventListener('click',()=>{if(G.mode==='load'&&G.next1){try{g.getAnimations({subtree:true}).forEach(a=>a.updatePlaybackRate(5))}catch(e){}G.next1()}});
 // the ring around a button is for people using a keyboard: it shows from the first key press, and a touch puts it away
 addEventListener('keydown',()=>{document.documentElement.dataset.kb=''},true);addEventListener('pointerdown',()=>{delete document.documentElement.dataset.kb},true);
 document.addEventListener('keydown',e=>{const f=document.getElementById('flip');if(f&&e.key==='Escape')f.end();if(!G.on)return;if(e.key==='Escape')e.preventDefault();if(e.metaKey||e.ctrlKey||e.altKey)return;if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('x')});
 {const m=$('#gate .gmark'),p=$('#gate .pwr');frame();if(p)p.outerHTML=pwr();if(m)m.innerHTML=window.MHIART?.('mark')||'';const h=$('#gate h1'),c=$('#gate .gcopy');if(h)h.innerHTML=word();if(c)c.textContent=copy();loadPlate()}
-cover();if(calm())still(eff());else setTimeout(()=>{if(G.mode==='load')sky('light')},80);setTimeout(()=>{const m=$('#gload');if(G.mode==='load'&&m)m.textContent='Still opening. If this stays here, close the app and open it again.'},T.slow);
+cover();if(calm())still(eff());else setTimeout(()=>{if(G.mode==='load')sky('light')},T.hold);setTimeout(()=>{const m=$('#gload');if(G.mode==='load'&&m)m.textContent='Still opening. If this stays here, close the app and open it again.'},T.slow);
 Object.defineProperties(G,{code:{get:code},fail:{get:fail},waitLeft:{get:waitLeft},lockable:{get:lockable}});
 return G})();

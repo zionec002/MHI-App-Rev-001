@@ -343,8 +343,11 @@ body.eding .band{position:static}
 .iss details>summary{min-height:44px;padding:10px 0;cursor:pointer}.iss details>p{margin:0 0 8px}
 /* ---- opening screens: a night sky and a day sky in one frame, light or dark to match ---- */
 @property --gbg{syntax:'<color>';inherits:true;initial-value:#0d1512}@property --gink{syntax:'<color>';inherits:true;initial-value:#f1f5f1}@property --gsoft{syntax:'<color>';inherits:true;initial-value:#b4beb5}
-#gate{--gbg:#0d1512;--gink:#f1f5f1;--gsoft:#b4beb5;--bg:var(--gbg);--ink:var(--gink);--soft:var(--gsoft);--hot:#8fdc88;--note:#ffcf70;--ring:#9db4ff}
-#gate[data-sky=day]{color-scheme:light;--gbg:#eff6ec;--gink:#16211a;--gsoft:#46544a;--line:#cbd8c8;--card:#fff;--bad:#b3261e;--fil:#fff;--hot:#2f7d2b;--note:#8a5200;--ring:#26378a}
+/* --sd: how long the sky takes. Every color on the screen moves with it, and the words change over halfway, so they can be read the whole time */
+@property --gline{syntax:'<color>';inherits:true;initial-value:#2b382f}@property --gcard{syntax:'<color>';inherits:true;initial-value:#18211b}@property --gfil{syntax:'<color>';inherits:true;initial-value:#22301f}@property --ghot{syntax:'<color>';inherits:true;initial-value:#8fdc88}@property --gnote{syntax:'<color>';inherits:true;initial-value:#ffcf70}
+#gate{--sd:.8s;--gbg:#0d1512;--gink:#f1f5f1;--gsoft:#b4beb5;--gline:#2b382f;--gcard:#18211b;--gfil:#22301f;--ghot:#8fdc88;--gnote:#ffcf70;--bg:var(--gbg);--ink:var(--gink);--soft:var(--gsoft);--line:var(--gline);--card:var(--gcard);--fil:var(--gfil);--hot:var(--ghot);--note:var(--gnote);--ring:#9db4ff}
+#gate.g-load{--sd:3s}#gate.g-look,#gate.g-hello,#flip{--sd:2s}
+#gate[data-sky=day]{color-scheme:light;--gbg:#eff6ec;--gink:#16211a;--gsoft:#46544a;--gline:#cbd8c8;--gcard:#fff;--bad:#b3261e;--gfil:#fff;--ghot:#2f7d2b;--gnote:#8a5200;--ring:#26378a}
 #gate::backdrop{background:#0d1512}html:has(#gate[open][data-sky=day]),html:has(#gate[open][data-sky=day]) body{background:#eff6ec}#gate[data-sky=day]::backdrop{background:#eff6ec}
 #gate h1 i{color:var(--hot)}.gbar i{background:var(--hot)}.gdraft{color:var(--note)}#gate button:focus-visible{outline-color:var(--ring)}
 html:not([data-kb]) #gate button:focus{outline:0}
@@ -355,10 +358,10 @@ html:not([data-kb]) #gate button:focus{outline:0}
 .sc.d .sun{transform:translate(calc(var(--sx) - 90px),260px)}[data-sky=day] .sc.d .sun{transform:translate(var(--sx),0)}
 @media(orientation:portrait){.skybox{--sx:-185px}}
 @media(prefers-reduced-motion:no-preference){
-#gate{transition:opacity .24s,transform .24s,--gbg 1.3s ease-in-out,--gink .4s .4s,--gsoft .4s .4s}
-.sc.d{transition:opacity 1.2s ease-in-out .1s}.sc .sun{transition:transform 1.4s cubic-bezier(.3,.1,.25,1)}
-.turn .sc.w{animation:dawn 1.4s ease-in-out both}@keyframes dawn{45%{opacity:1}100%{opacity:0}}
-#flip{opacity:0;transition:opacity .2s}#flip.in{opacity:1}#flip.out{opacity:0}}
+#gate{transition:opacity .24s,transform .24s,--gbg var(--sd) ease-in-out,--gline var(--sd) ease-in-out,--gcard var(--sd) ease-in-out,--gfil var(--sd) ease-in-out,--gink calc(var(--sd)*.16) calc(var(--sd)*.42),--gsoft calc(var(--sd)*.16) calc(var(--sd)*.42),--ghot calc(var(--sd)*.16) calc(var(--sd)*.42),--gnote calc(var(--sd)*.16) calc(var(--sd)*.42)}
+.sc.d{transition:opacity var(--sd) ease-in-out}.sc .sun{transition:transform var(--sd) cubic-bezier(.4,.05,.3,1)}
+.turn .sc.w{animation:dawn var(--sd) ease-in-out both}@keyframes dawn{45%{opacity:1}100%{opacity:0}}
+#flip{opacity:0;transition:opacity .3s}#flip.in{opacity:1}#flip.out{opacity:0}}
 #gate[data-still],#gate[data-still] *{transition:none!important;animation:none!important}
 #flip{position:fixed;inset:0;z-index:60;background:#0d1512}
 /* light or dark, asked once */

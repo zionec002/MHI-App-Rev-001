@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {deflateSync, inflateSync, crc32} from 'node:zlib';
 import {IPad, sleep} from './ipad.mjs';
 const clean = d => assert.deepEqual(d.errs, []), YEAR = new Date().getFullYear(), COPY = new RegExp('© 2026' + (YEAR > 2026 ? '-' + YEAR : '') + ' Audit Go\\. All rights reserved\\.');
-const mode = async (d, m) => { for (let i = 0; i < 160 && d.w.MHIGATE.mode !== m; i++) await sleep(25); assert.equal(d.w.MHIGATE.mode, m) };
+const mode = async (d, m) => { for (let i = 0; i < 320 && d.w.MHIGATE.mode !== m; i++) await sleep(25); assert.equal(d.w.MHIGATE.mode, m) };
 const chunk = (t, b) => { const o = Buffer.alloc(b.length + 12); o.writeUInt32BE(b.length); o.write(t, 4, 'latin1'); b.copy(o, 8); o.writeUInt32BE(crc32(o.subarray(4, b.length + 8)) >>> 0, b.length + 8); return o };
 // a made-up picture: px(x, y) gives red, green, blue, clear. f is the line filter to use
 const png = (w, h, px, f = 0) => { const raw = Buffer.alloc((w * 4 + 1) * h), at = (x, y) => x < 0 || y < 0 ? [0, 0, 0, 0] : px(x, y); for (let y = 0; y < h; y++) { const t = f < 0 ? y % 5 : f; raw[y * (w * 4 + 1)] = t; for (let x = 0; x < w; x++) for (let k = 0; k < 4; k++) { const v = at(x, y)[k], a = at(x - 1, y)[k], b = at(x, y - 1)[k], c = at(x - 1, y - 1)[k], p = a + b - c, [A, B, C] = [a, b, c].map(z => Math.abs(p - z)), e = [0, a, b, a + b >> 1, A <= B && A <= C ? a : B <= C ? b : c][t]; raw[y * (w * 4 + 1) + 1 + x * 4 + k] = v - e & 255 } } const hd = Buffer.alloc(13); hd.writeUInt32BE(w); hd.writeUInt32BE(h, 4); hd[8] = 8; hd[9] = 6; return 'data:image/png;base64,' + Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', hd), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]).toString('base64') };
@@ -29,11 +29,11 @@ test('the logo already on the iPad is fixed everywhere, with nothing to load aga
   await d.open(); assert.equal(d.w.MHIGATE.mode, 'load'); assert.equal(src('#gate').length, 3, 'on the loading screen from the start'); clean(d); await d.close();
 });
 test('loading: the sky goes from night to day, and nobody waits for it', async () => {
-  const d = new IPad({gate: 1}), html = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8'); assert.match(html, /id="gate"[^>]*data-sky="night"/); await d.open(); const g = d.$('#gate'); assert.equal(d.w.MHIGATE.mode, 'load'); assert.equal(g.dataset.sky, 'day'); assert.equal(d.$$('#gate .gart .sc.n svg').length, 2); assert.equal(d.$$('#gate .gart .sc.d svg').length, 2); assert(d.$('.gart.turn'));
+  const d = new IPad({gate: 1}), html = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8'); assert.match(html, /id="gate"[^>]*data-sky="night"/); assert.match(html, /#gate\.g-load\{--sd:3s\}/); await d.open(); const g = d.$('#gate'), T = d.w.MHIGATE.T; assert(T.min >= T.hold + 3000, 'the sky finishes before the next screen'); assert.equal(d.w.MHIGATE.mode, 'load'); await sleep(T.hold + 60); assert.equal(g.dataset.sky, 'day'); assert.equal(d.w.MHIGATE.mode, 'load'); assert.equal(d.$$('#gate .gart .sc.n svg').length, 2); assert.equal(d.$$('#gate .gart .sc.d svg').length, 2); assert(d.$('.gart.turn'));
   const art = d.$('#gate .gart'); await d.tap('#gate h1'); assert.equal(d.w.MHIGATE.mode, 'hello', 'a tap goes straight on'); assert.equal(d.$('#gate .gart'), art, 'the same picture carries on'); assert.match(d.txt('#gate .gsub'), /one section at a time/);
   await d.tap('[data-gate="go"]'); clean(d); await d.close();
   // dark: day, then the sun goes down again on the welcome
-  d.ls['mhiaudit.look'] = '"dark"'; await d.open(); assert.equal(d.$('#gate').dataset.sky, 'day'); await mode(d, 'hello'); assert.equal(d.$('#gate').dataset.sky, 'night'); clean(d); await d.close();
+  d.ls['mhiaudit.look'] = '"dark"'; await d.open(); await sleep(560); assert.equal(d.$('#gate').dataset.sky, 'day'); const t0 = Date.now(); await mode(d, 'hello'); assert(Date.now() - t0 > 2500, 'the whole sky change is shown'); assert.equal(d.$('#gate').dataset.sky, 'night'); clean(d); await d.close();
   // an iPad set to reduce motion: no change of sky, and a shorter wait
   const r = new IPad({gate: 1, before: w => { w.matchMedia = q => ({matches: /reduce/.test(q), addEventListener() {}}) }}); r.ls['mhiaudit.look'] = '"dark"'; await r.open(); assert.equal(r.$('#gate').dataset.sky, 'night'); assert(!r.$('.gart.turn')); await sleep(450); assert.equal(r.w.MHIGATE.mode, 'hello'); clean(r); await r.close();
 });
@@ -46,7 +46,7 @@ test('light or dark: asked once after the terms, shown at once, and kept', async
 });
 test('switching in Settings: the sky passes over once, a tap ends it, and no motion means no sky', async () => {
   const d = await new IPad().open(), root = d.w.document.documentElement, flip = () => d.$('#flip'); await d.main('me');
-  await d.tap('.setc [data-look="dark"]'); assert(flip()); assert.equal(flip().dataset.sky, 'night'); assert.equal(d.$('.setc [data-look="dark"]').getAttribute('aria-pressed'), 'true'); await sleep(250); assert.equal(root.dataset.look, 'dark'); await sleep(1500); assert(!flip(), 'gone by itself');
+  await d.tap('.setc [data-look="dark"]'); assert(flip()); assert.equal(flip().dataset.sky, 'night'); assert.equal(d.$('.setc [data-look="dark"]').getAttribute('aria-pressed'), 'true'); await sleep(450); assert.equal(root.dataset.look, 'dark'); await sleep(1700); assert(flip(), 'slow enough to watch'); await sleep(1000); assert(!flip(), 'gone by itself');
   await d.tap('.setc [data-look="light"]'); assert.equal(flip().dataset.sky, 'day'); await d.tap(flip()); assert(!flip()); assert.equal(root.dataset.look, 'light', 'a tap finishes it'); await d.tap('.setc [data-look=""]'); assert(!flip(), 'nothing to show when it looks the same'); assert.equal(root.dataset.look, undefined);
   d.w.matchMedia = q => ({matches: /reduce/.test(q), addEventListener() {}}); await d.tap('.setc [data-look="dark"]'); assert(!flip()); assert.equal(root.dataset.look, 'dark'); clean(d); await d.close();
 });
