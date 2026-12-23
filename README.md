@@ -63,6 +63,7 @@ Never add the program file, a backup, an audit package or a workbook here. `.git
 
 There is no sign-in, so the app cannot know who is using it. That leads to these rules:
 
+- **Owner tools** at the top of Home shows the **App editor** and **Program settings** on that iPad.
 - Changes made under **Program settings** in the app stay on that one iPad.
 - Changes published in the **App editor** stay on that one iPad too.
 - The official settings are `docs/config.json`: prices, and the layout with its pictures. Only someone who can change this repository can change them. To update them, save the settings file from the app, put it here as `docs/config.json`, and commit. iPads pick it up the next time they have signal, and no new stamp is needed.

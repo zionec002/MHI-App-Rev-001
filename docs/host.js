@@ -126,13 +126,22 @@ const HOST = window.MHIHOST = {
    <li>${pack ? `✓ Program file loaded${pack.made ? ' (' + esc(pack.made) + ')' : ''}` : 'No program file loaded'}</li>
    <li>Version <span id="ver">${esc(window.MHIVERSION || '')}</span></li></ul>
    <p class="muted" style="max-width:70ch">Audits and photos are saved on this iPad only. Nothing is sent anywhere unless you save or share a file. Back up before you delete the app, because deleting it removes its audits.</p>
-   <div class="row"><button type="button" class="g" data-hostpack>Load program file</button><button type="button" class="g" data-hostowner aria-pressed="${isOwner()}">${isOwner() ? 'Hide program settings on this iPad' : 'Show program settings on this iPad'}</button></div>
-   <p class="muted" style="max-width:70ch">There is no sign-in yet, so anyone using this iPad can show the settings. They change this iPad only.</p>`,
+   <div class="row"><button type="button" class="g" data-hostpack>Load program file</button><button type="button" class="g" data-hostowner aria-pressed="${isOwner()}">${isOwner() ? 'Hide App editor and Program settings' : 'Show App editor and Program settings'}</button></div>
+   <p class="muted" style="max-width:70ch">There is no sign-in yet, so anyone using this iPad can show the App editor and Program settings. They change this iPad only.</p>`,
   admin: () => `<div class="banner info hostcard"><span><b>Settings file.</b> ${localDocs().length ? 'This iPad has its own settings.' : 'This iPad uses the settings that came with the app.'}</span><span class="row"><button type="button" class="g" data-hostcfgsave>Save settings file</button><button type="button" class="g" data-hostcfgload>Load settings file</button>${localDocs().length ? '<button type="button" class="g" data-hostcfgclear>Use the app’s own settings</button>' : ''}</span></div>`,
+  owner: () => isOwner() ? '' : '<button type="button" data-hostask>Owner tools</button>',
+  edNote: '<b>Changes stay on this iPad, even after you publish.</b> To give them to every iPad, open Program settings and save the settings file. It then goes in the app’s code as config.json.',
   ready: a => { app = a },
   readPack
 };
 
+const setOwner = v => { set('settingsOn', v); app.setAdmin(v); toast(v ? 'App editor and Program settings are at the top of Home' : 'App editor and Program settings are hidden') };
+function askOwner() {
+  let d = $('#hostown'); if (!d) { d = document.createElement('dialog'); d.id = 'hostown'; document.body.appendChild(d) }
+  d.innerHTML = '<div class="dlg"><h3>Show owner tools on this iPad?</h3><p>App editor changes the screens, and Program settings changes the prices. Both then show at the top of Home.</p><p class="muted">Changes stay on this iPad until your settings file goes in the app’s code. You can hide the tools again under About this app.</p><div class="row" style="margin-top:14px"><button type="button" id="own-yes">Show owner tools</button><button type="button" class="g" id="own-no">Not now</button></div></div>';
+  $('#own-no').onclick = () => d.close(); $('#own-yes').onclick = () => { d.close(); setOwner(true) };
+  if (!d.open) d.showModal();
+}
 function pick(accept) { return new Promise(r => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.style.display = 'none'; i.onchange = () => { r(i.files[0] || null); i.remove() }; document.body.appendChild(i); i.click() }) }
 const text = f => new Promise((r, x) => { const q = new FileReader(); q.onload = () => r(q.result); q.onerror = x; q.readAsText(f) });
 HOST.loadPack = async f => {
@@ -155,7 +164,8 @@ HOST.loadSettings = async f => {
 document.addEventListener('click', async e => {
   const b = e.target.closest && e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.hostpack !== undefined) return void HOST.loadPack(await pick('.json,application/json'));
-  if (d.hostowner !== undefined) { const v = !isOwner(); set('settingsOn', v); app.setAdmin(v); const a = $('#about'); if (a) a.open = true; return toast(v ? 'Program settings are at the top of Home' : 'Program settings are hidden') }
+  if (d.hostowner !== undefined) { setOwner(!isOwner()); const a = $('#about'); if (a) a.open = true; return }
+  if (d.hostask !== undefined) return askOwner();
   if (d.hostcfgsave !== undefined) { try { await askSave('config.json', new Blob([await HOST.settingsFile()], {type: 'application/json'})) } catch (x) {} return }
   if (d.hostcfgload !== undefined) return void HOST.loadSettings(await pick('.json,application/json'));
   if (d.hostcfgclear !== undefined) { localAll().forEach(p => set(localKey(p), null)); set('cfg', null); set('lay', null); if (app) await app.flush(); location.reload() }

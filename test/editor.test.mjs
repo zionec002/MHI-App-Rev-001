@@ -23,3 +23,8 @@ test('a settings file loaded by hand brings the layout and its pictures, and can
   await d.open(); await sleep(80); assert.match(d.txt(), /Hello crew/); assert(d.$('.lbi img')); for (const k of ['start', 'audits', 'store', 'about']) assert(d.w.localStorage && d.txt().length > 200, k); assert(d.$('[data-new]') && d.$('.job') && d.$('[data-backup]'));
   await d.tap('[data-admin]'); await d.tap('[data-hostcfgclear]', 200); d.errs = d.errs.filter(x => !/navigation/.test(x)); await d.open(); await sleep(80); assert(!/Hello crew/.test(d.txt())); assert.deepEqual(d.errs, []); await d.close();
 });
+test('Owner tools on Home asks first, then shows both tools with a note that changes stay on this iPad', async () => {
+  const d = await new IPad().open(); assert.equal(d.$('[data-admin]'), null); await d.tap('[data-hostask]'); assert.match(d.txt('#hostown'), /Changes stay on this iPad/); await d.tap('#own-no'); assert.equal(d.$('[data-edlay]'), null);
+  await d.tap('[data-hostask]'); await d.tap('#own-yes', 60); assert(d.$('[data-edlay]') && d.$('[data-admin]')); assert.equal(d.$('[data-hostask]'), null); await d.open(); assert(d.$('[data-edlay]'), 'kept after reopening');
+  await d.tap('[data-edlay]', 100); assert.match(d.txt('#edside'), /Changes stay on this iPad, even after you publish/); await E(d, 'b:div'); await E(d, 'publish'); await E(d, 'pubgo', 200); assert.match(d.txt('#edbar'), /which this iPad shows/); assert.deepEqual(d.errs, []); await d.close();
+});
