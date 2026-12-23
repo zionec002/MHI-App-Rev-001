@@ -1,0 +1,5 @@
+node_modules/
+*.zip
+*program-file*.json
+backup.json
+.DS_Store

@@ -1,0 +1,15 @@
+{
+  "name": "mhi-field-audit",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Mobile home field audit app for iPad. Opens and saves with no signal.",
+  "scripts": {
+    "stamp": "node tools/stamp.mjs",
+    "test": "node tools/stamp.mjs --check && node --test \"test/*.test.mjs\"",
+    "start": "python3 -m http.server 8080 --directory docs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.0.0",
+    "jsdom": "^26.0.0"
+  }
+}
